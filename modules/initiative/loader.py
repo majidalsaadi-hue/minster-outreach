@@ -1,0 +1,304 @@
+# Reads the initiative's workbooks into the GI tables.
+#
+# Three kinds of workbook are recognised:
+#   1. Master Target Tracker (sheets "Master list", "Countries", "6-month plan")
+#   2. A daily tracking workbook per country or region (sheet "المتابعة اليومية",
+#      with "مجالس الأعمال" and the government / multiplier sheet beside it)
+#   3. The business councils list (sheet "قائمة المجالس")
+#
+# Loading is an upsert: a row that already exists keeps what was typed in the app
+# (status, next step, notes…) and gains whatever the file adds. Nothing is deleted.
+
+import io
+import re
+
+import pandas as pd
+
+from modules.initiative import store as S
+
+# Arabic country names used in the daily sheets that differ from the Countries sheet.
+_AR_ALIASES = {
+    "تايلند": "Thailand", "تايلاند": "Thailand", "الفلبين": "Philippines", "فيتنام": "Vietnam",
+    "كمبوديا": "Cambodia", "بروناي": "Brunei", "رومانيا": "Romania", "بيلاروسيا": "Belarus",
+    "كازاخستان": "Kazakhstan", "أوزبكستان": "Uzbekistan", "أذربيجان": "Azerbaijan",
+    "قيرغيزستان": "Kyrgyzstan", "قرغيزستان": "Kyrgyzstan", "تركمانستان": "Turkmenistan",
+    "طاجيكستان": "Tajikistan",
+}
+
+
+# ── detection ────────────────────────────────────────────────────────────────
+def detect(sheet_names) -> list:
+    """Which initiative workbook kinds the sheet names show (empty list: none)."""
+    names = set(sheet_names)
+    kinds = []
+    if "Master list" in names:
+        kinds.append("master")
+    if "المتابعة اليومية" in names:
+        kinds.append("daily")
+    if "قائمة المجالس" in names:
+        kinds.append("councils")
+    return kinds
+
+
+def ingest(dfs: dict, raw_bytes: bytes) -> dict:
+    """Load every recognised sheet of the workbook into dfs. Returns counts for the message."""
+    xl = pd.ExcelFile(io.BytesIO(raw_bytes))
+    kinds = detect(xl.sheet_names)
+    report = {"kinds": kinds}
+    if "master" in kinds:
+        report.update(_load_master(dfs, xl))
+    if "councils" in kinds:
+        report.update(_load_council_list(dfs, xl))
+    if "daily" in kinds:
+        report.update(_load_daily(dfs, xl))
+    return report
+
+
+# ── helpers ──────────────────────────────────────────────────────────────────
+def _country_map(dfs: dict) -> dict:
+    m = dict(_AR_ALIASES)
+    c = S.get(dfs, S.COUNTRIES)
+    for _, r in c.iterrows():
+        if r.get("Country (AR)") and r.get("Country"):
+            m[str(r["Country (AR)"]).strip()] = str(r["Country"]).strip()
+    return m
+
+
+def _to_en(country, cmap: dict):
+    c = S.clean(country)
+    if not c:
+        return None
+    return cmap.get(c, c)
+
+
+def _find_header(df: pd.DataFrame, must: str) -> int:
+    for i in range(min(len(df), 40)):
+        if must in [str(x).strip() for x in df.iloc[i].tolist()]:
+            return i
+    return -1
+
+
+def _table(xl, sheet: str, must: str) -> pd.DataFrame:
+    raw = xl.parse(sheet, header=None)
+    h = _find_header(raw, must)
+    if h < 0:
+        return pd.DataFrame()
+    df = raw.iloc[h + 1:].copy()
+    df.columns = [str(x).strip() if x is not None and str(x) != "nan" else f"_c{i}" for i, x in enumerate(raw.iloc[h].tolist())]
+    return df.dropna(how="all")
+
+
+def _col(df: pd.DataFrame, startswith: str):
+    for c in df.columns:
+        if str(c).strip().startswith(startswith):
+            return c
+    return None
+
+
+def _upsert(dfs: dict, table: str, rows: list, key_cols: list, keep_cols: list, id_col=None, id_prefix=None):
+    """Merge rows (dicts) into a table by key. keep_cols: values typed in the app win over the file."""
+    df = S.get(dfs, table)
+    keyf = lambda r: tuple(S.norm(r.get(k)) for k in key_cols)
+    index = {keyf(r): i for i, r in df.iterrows()}
+    added = updated = 0
+    new_rows = []
+    for row in rows:
+        k = keyf(row)
+        if not all(k):
+            continue
+        if k in index:
+            i = index[k]
+            if i < 0:          # a duplicate inside the same file: the first row wins
+                continue
+            for c, v in row.items():
+                if v is None or c not in df.columns:
+                    continue
+                cur = S.clean(df.at[i, c])
+                if c in keep_cols and cur not in (None, "", "لم يبدأ", "لا", "لم يُحدَّد"):
+                    continue
+                df.at[i, c] = v
+            updated += 1
+        else:
+            if id_col and not row.get(id_col):
+                tmp = pd.concat([df, pd.DataFrame(new_rows)], ignore_index=True) if new_rows else df
+                row[id_col] = S.next_id(tmp, id_col, id_prefix)
+            new_rows.append(row)
+            index[k] = -1
+            added += 1
+    if new_rows:
+        df = pd.concat([df, pd.DataFrame(new_rows)], ignore_index=True)
+    S.put(dfs, table, df)
+    return added, updated
+
+
+# ── 1. Master Target Tracker ─────────────────────────────────────────────────
+_ROLE_TYPE = {
+    "Government (G2G)": "جهة حكومية", "Support": "هيئة استثمار أو جهة داعمة",
+    "Multiplier": "مضاعف", "Financial support": "بنك أو مكتب محاماة", "Focal point": "نقطة اتصال",
+}
+_KEEP_TARGET = ["Stage", "Status", "Contacted", "Available for Meeting", "Prior Meeting", "Opportunity",
+                "Opportunity Source", "Opportunity Owner", "Interested", "Next Step", "Next Step Date",
+                "RM", "Notes"]
+
+
+def _load_master(dfs: dict, xl) -> dict:
+    out = {}
+    # Countries
+    if "Countries" in xl.sheet_names:
+        c = _table(xl, "Countries", "Country")
+        rows = []
+        for _, r in c.iterrows():
+            name = S.clean(r.get("Country"))
+            if not name or not S.clean(r.get("#")):
+                continue
+            rows.append({
+                "Country": name, "Country (AR)": S.clean(r.get("الدولة")), "Continent": S.clean(r.get("Continent")),
+                "Importance": S.clean(r.get("Importance (council rating)")), "Business Council": S.clean(r.get("Business council")),
+                "Alternative Channel": S.clean(r.get("Alternative channel (no council)")), "Phase": S.clean(r.get("Phase")),
+                "FDI Stock KSA 2025 (SAR m)": S.clean(r.get("FDI stock in KSA 2025 (SAR m)")),
+                "Targets": S.clean(r.get("Targets")), "Primary Targets": S.clean(r.get("Primary targets (family / UHNW)")),
+                "Note": S.clean(r.get("Note")),
+            })
+        a, u = _upsert(dfs, S.COUNTRIES, rows, ["Country"], keep_cols=[])
+        out["countries"] = a + u
+
+    # Targets and stakeholders
+    m = xl.parse("Master list")
+    targets, others = [], []
+    for _, r in m.iterrows():
+        role = S.clean(r.get("Role"))
+        country = S.clean(r.get("Country"))
+        entity = S.clean(r.get("Entity"))
+        if not country or not entity:
+            continue
+        if role == "Target":
+            targets.append({
+                "Country": country, "Entity": entity, "Classification": S.clean(r.get("Classification")),
+                "Priority": S.clean(r.get("Priority")), "Score": S.clean(r.get("Score")),
+                "Relationship": S.clean(r.get("Existing relation (Minister office)")),
+                "Stage": S.clean(r.get("Engagement stage")), "RM": S.clean(r.get("MISA RM")),
+                "Contact Name": S.clean(r.get("Contact name")), "Title": S.clean(r.get("Title")),
+                "Mobile": S.clean(r.get("Mobile")), "Email": S.clean(r.get("Email")),
+                "Sector": S.clean(r.get("Sector")), "Saudi Priority Sector": S.clean(r.get("Saudi priority sector")),
+                "Saudi Link": S.clean(r.get("Saudi counterpart / entry point")),
+                "Wave": S.clean(r.get("Travel wave")), "Compliance": S.clean(r.get("Compliance screen")),
+                "Last Updated": S.today(),
+            })
+        elif role in _ROLE_TYPE:
+            others.append({
+                "Country": country, "Entity": entity, "Representative": S.clean(r.get("Contact name")),
+                "Title": S.clean(r.get("Title")), "Type": _ROLE_TYPE[role],
+                "Email": S.clean(r.get("Email")), "Mobile": S.clean(r.get("Mobile")),
+                "Note": S.clean(r.get("Existing relation (Minister office)")),
+            })
+    a, u = _upsert(dfs, S.TARGETS, targets, ["Country", "Entity"], _KEEP_TARGET, "Target ID", "TG")
+    out["targets_added"], out["targets_updated"] = a, u
+    a, u = _upsert(dfs, S.STAKEHOLDERS, others, ["Country", "Entity", "Representative"], keep_cols=["Note"])
+    out["stakeholders"] = a + u
+
+    # Trips from the 6-month plan
+    if "6-month plan" in xl.sheet_names:
+        p = _table(xl, "6-month plan", "Wave")
+        rows = []
+        for _, r in p.iterrows():
+            wave = S.clean(r.get("Wave"))
+            if not wave or not re.match(r"^(W\d|H2)", wave):
+                if wave and wave.startswith("2."):
+                    break
+                continue
+            rows.append({
+                "Trip ID": wave.split("·")[0].strip(), "Phase": wave, "Window": S.clean(r.get("Window")),
+                "Countries": S.clean(r.get("Countries")), "Planned Targets": S.clean(r.get("Targets")),
+                "A-Priority": S.clean(r.get("A-priority")), "Existing Relationship": S.clean(r.get("With existing relationship")),
+                "Quick Wins": S.clean(r.get("Quick wins (examples)")), "Calendar to Avoid": S.clean(r.get("Calendar to avoid")),
+                "Status": "مخطط",
+            })
+        a, u = _upsert(dfs, S.TRIPS, rows, ["Trip ID"], keep_cols=["Status", "Lead", "Start Date", "End Date", "Notes", "Window"])
+        out["trips"] = a + u
+    return out
+
+
+# ── 2. Daily tracking workbook ───────────────────────────────────────────────
+def _load_daily(dfs: dict, xl) -> dict:
+    out = {}
+    cmap = _country_map(dfs)
+    d = xl.parse("المتابعة اليومية")
+    avail = _col(d, "متاح للاجتماع")
+    pri = {"أ": "A", "ب": "B", "ج": "C"}
+    rows = []
+    for _, r in d.iterrows():
+        country = _to_en(r.get("الدولة"), cmap)
+        entity = S.clean(r.get("الجهة"))
+        if not country or not entity:
+            continue
+        rows.append({
+            "Country": country, "Entity": entity, "Classification": S.clean(r.get("الفئة")),
+            "Priority": pri.get(S.clean(r.get("الأولوية")) or "", S.clean(r.get("الأولوية"))),
+            "Contacted": S.clean(r.get("تم التواصل؟")), "Available for Meeting": S.clean(r.get(avail)) if avail else None,
+            "Status": S.clean(r.get("الحالة")), "Prior Meeting": S.clean(r.get("اجتماع سابق")),
+            "Opportunity": S.clean(r.get("الفرصة المعروضة")), "Opportunity Source": S.clean(r.get("مصدر الفرصة")),
+            "Opportunity Owner": S.clean(r.get("مالك الفرصة")), "Interested": S.clean(r.get("مهتم بالفرصة؟")),
+            "Next Step": S.clean(r.get("الخطوة القادمة")), "Next Step Date": S.clean(r.get("موعد الخطوة")),
+            "RM": S.clean(r.get("مدير العلاقة")), "Contact Name": S.clean(r.get("جهة الاتصال")),
+            "Title": S.clean(r.get("المنصب")), "Mobile": S.clean(r.get("الجوال")), "Email": S.clean(r.get("البريد")),
+            "Sector": S.clean(r.get("القطاع")), "Last Updated": S.clean(r.get("آخر تحديث")) or S.today(),
+            "Notes": S.clean(r.get("ملاحظات")),
+        })
+    # The daily sheet is where the team updates status, so its values win over older ones.
+    a, u = _upsert(dfs, S.TARGETS, rows, ["Country", "Entity"], keep_cols=[], id_col="Target ID", id_prefix="TG")
+    out["targets_added"], out["targets_updated"] = a, u
+    main_country = pd.Series([r["Country"] for r in rows]).mode().iloc[0] if rows else None
+
+    if "مجالس الأعمال" in xl.sheet_names:
+        c = xl.parse("مجالس الأعمال")
+        crow = []
+        for _, r in c.iterrows():
+            name = S.clean(r.get("مجلس الأعمال"))
+            if not name:
+                continue
+            crow.append({
+                "Council": name, "Country": _to_en(r.get("الدولة"), cmap), "Saudi Chair": S.clean(r.get(_col(c, "رئيس المجلس"))),
+                "Chair Contact": S.clean(r.get("تواصل رئيس المجلس")), "Counterpart": S.clean(r.get("الجهة النظيرة")),
+                "Counterpart Head": S.clean(r.get("رئيس الجهة النظيرة")), "Counterpart Contact": S.clean(r.get("تواصل النظير")),
+                "Secretary": S.clean(r.get("أمين المجلس")), "Secretary Contact": S.clean(r.get("تواصل أمين المجلس")),
+                "Rating": S.clean(r.get("تصنيف المجلس")), "Notes": S.clean(r.get("ملاحظات")),
+            })
+        a, u = _upsert(dfs, S.COUNCILS, crow, ["Council"], keep_cols=["Secretary", "Secretary Contact", "Notes"])
+        out["councils"] = a + u
+
+    for sheet in xl.sheet_names:
+        if sheet in ("الجهات الحكومية والداعمة", "المضاعفون والجهات"):
+            g = xl.parse(sheet)
+            srow = []
+            for _, r in g.iterrows():
+                ent = S.clean(r.get("الجهة"))
+                if not ent:
+                    continue
+                srow.append({
+                    "Country": _to_en(r.get("الدولة"), cmap) or main_country, "Entity": ent,
+                    "Representative": S.clean(r.get("الممثل")) or "—", "Title": S.clean(r.get("المنصب")) or S.clean(r.get("المجال")),
+                    "Type": S.clean(r.get("النوع")), "Email": S.clean(r.get("البريد")), "Note": S.clean(r.get("ملاحظة")),
+                })
+            a, u = _upsert(dfs, S.STAKEHOLDERS, srow, ["Country", "Entity", "Representative"], keep_cols=["Note"])
+            out["stakeholders"] = out.get("stakeholders", 0) + a + u
+    return out
+
+
+# ── 3. Business councils list ────────────────────────────────────────────────
+def _load_council_list(dfs: dict, xl) -> dict:
+    c = _table(xl, "قائمة المجالس", "اسم المجلس")
+    countries = S.get(dfs, S.COUNTRIES)
+    by_council = {S.norm(r["Business Council"]): r["Country"] for _, r in countries.iterrows() if S.clean(r.get("Business Council"))}
+    rows = []
+    for _, r in c.iterrows():
+        name = S.clean(r.get("اسم المجلس"))
+        if not name:
+            continue
+        rows.append({
+            "Council": name, "Country": by_council.get(S.norm(name)),
+            "Saudi Chair": S.clean(r.get("رئيس المجلس من الجانب السعودي")), "Chair Contact": S.clean(r.get("رقم الجوال")),
+            "Counterpart": S.clean(r.get("الجهة النظيرة")), "Counterpart Head": S.clean(r.get("رئيس الجهة النظيرة")),
+            "Rating": S.clean(r.get("تصنيف المجلس")), "Email": S.clean(r.get("البريد الإلكتروني")),
+        })
+    a, u = _upsert(dfs, S.COUNCILS, rows, ["Council"], keep_cols=["Secretary", "Secretary Contact", "Notes", "Country"])
+    return {"councils": a + u}

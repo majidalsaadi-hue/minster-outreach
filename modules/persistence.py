@@ -77,7 +77,8 @@ def load_session() -> dict | None:
         # Also load any extra sheets not in SCHEMA (future-proof)
         for sheet in raw.sheet_names:
             if sheet not in dfs:
-                df = raw.parse(sheet)
+                # Initiative tables ("GI …") are text: keep phone numbers and IDs as typed.
+                df = raw.parse(sheet, dtype=str) if str(sheet).startswith("GI ") else raw.parse(sheet)
                 df.columns = [str(c).strip() for c in df.columns]
                 dfs[sheet] = df
         if not dfs:

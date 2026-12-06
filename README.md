@@ -206,3 +206,39 @@ only adding a new key to each entry — no code changes.
 | python-pptx | ≥0.6.23 | PowerPoint generation |
 | reportlab | ≥4.0 | PDF generation |
 | xlrd | ≥2.0 | Legacy .xls support |
+
+---
+
+## 🌍 Growing Investment from Targeted Countries (تنمية الاستثمارات من الدول المستهدفة)
+
+A dedicated page for the initiative to attract investment from the 118 countries whose FDI
+stock in the Kingdom is below SAR 1 billion. Open it from **🌍 Targeted Countries** in the sidebar.
+
+### Loading the initiative data
+
+Upload any of these from the sidebar uploader. Each upload **merges** into what is already in
+the app: new rows are added, existing rows are updated, nothing is deleted, and each file is
+loaded once per upload.
+
+| Workbook | Recognised by sheet | Loads |
+|---|---|---|
+| Master Target Tracker | `Master list` (+ `Countries`, `6-month plan`) | the 118 countries and their phases, all targets, government / support / multiplier entities, and the travel phases (trips) |
+| Daily tracking workbook (per country or region, downloaded as Excel) | `المتابعة اليومية` (+ `مجالس الأعمال`, `الجهات الحكومية والداعمة` or `المضاعفون والجهات`) | target status, contact, opportunity and next step; council chairs and secretaries; government entities |
+| Business councils list | `قائمة المجالس` | every Saudi business council, its chair, counterpart and rating |
+
+Load the Master Target Tracker first, so Arabic country names in the daily workbooks match.
+Status values typed in the daily workbooks update the targets; values typed in the app are
+kept when the Master Target Tracker is loaded again.
+
+### The five tabs
+
+| Tab | What it does |
+|---|---|
+| Countries & phases | KPIs, countries by phase and importance, and a country profile (council, targets, government entities, meetings) |
+| Targets & follow-up | Filter by phase, country, priority and status; edit status, contact, opportunity, next step and RM in the table; add a target |
+| Trips | Edit each phase's status, lead and dates; trip readiness checklist; priority targets and linked meetings |
+| Meetings | Log a meeting by type — government, internal, stakeholders, company / investor, business council or financing partner — with decisions, next steps, owner and due date; linking it to a target marks the target as met; open and overdue follow-ups |
+| Reports | Export all initiative tables to Excel; a Word brief for a trip or country; a Word update for the Minister for any period |
+
+The initiative tables are saved with the rest of the CRM data (`~/.misa_crm/crm_data.xlsx`,
+sheets starting with `GI `).
