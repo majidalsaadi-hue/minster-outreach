@@ -482,7 +482,10 @@ def classify_missing(dfs: dict) -> int:
     for table in (S.TARGETS, S.STAKEHOLDERS):
         df = S.get(dfs, table)
         for i, r in df.iterrows():
-            if inside and not S.clean(r.get("In List")):
+            if S.clean(r.get("Entity Type")) in S.FINANCIER_TYPES:
+                if S.clean(r.get("In List")) != S.NOT_APPLICABLE:
+                    df.at[i, "In List"] = S.NOT_APPLICABLE; n += 1
+            elif inside and S.clean(r.get("In List")) in (None, S.NOT_APPLICABLE):
                 df.at[i, "In List"] = K.in_list(S.clean(r.get("Country")), inside); n += 1
             if not S.clean(r.get("Entity Type")) and S.clean(r.get("Entity")):
                 hint = "جهة حكومية" if S.clean(r.get("Type")) == "جهة حكومية" else ""
@@ -490,6 +493,8 @@ def classify_missing(dfs: dict) -> int:
                 df.at[i, "Entity Type"] = typ
                 if "Type Source" in df.columns and not S.clean(r.get("Type Source")):
                     df.at[i, "Type Source"] = src
+                if typ in S.FINANCIER_TYPES:
+                    df.at[i, "In List"] = S.NOT_APPLICABLE
                 n += 1
         S.put(dfs, table, df)
     return n
@@ -512,7 +517,7 @@ def crm_investors(dfs: dict) -> pd.DataFrame:
         en = _to_en(r.get("Country"), cmap) or ""
         typ, src = K.classify(name)
         rows.append({"Investor ID": S.clean(r.get("Investor ID")), "Company Name": name, "Country": en,
-                     "In List": K.in_list(en, inside) if inside else "", "Entity Type": typ, "Type Source": src,
+                     "In List": K.in_list(en, inside, typ) if inside else "", "Entity Type": typ, "Type Source": src,
                      "Sector": S.clean(r.get("Sector")), "RM": S.clean(r.get("Relationship Manager")),
                      "Journey Stage": S.clean(r.get("Journey Stage")),
                      "In Initiative": "نعم" if (S.norm(en), S.norm(name)) in linked else "لا"})

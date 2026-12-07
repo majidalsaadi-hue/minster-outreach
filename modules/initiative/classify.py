@@ -54,5 +54,7 @@ def classify(entity, role_en="", cls="", hint=""):
     return "شركة", "افتراضي – يحتاج تحقق"
 
 
-def in_list(country_en, countries_en) -> str:
+def in_list(country_en, countries_en, entity_type=None) -> str:
+    if entity_type in ("بنك", "جهة تمويل تنموية"):
+        return "لا ينطبق (جهة تمويلية)"      # financiers can come from any country
     return "ضمن القائمة" if country_en and country_en in countries_en else "خارج القائمة"

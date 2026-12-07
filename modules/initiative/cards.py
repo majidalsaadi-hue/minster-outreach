@@ -60,9 +60,14 @@ def _v(x, dash="—"):
     return S.clean(x) or dash
 
 
+ALL = "*"   # «all countries»: used for financiers, who are not tied to the country list
+
+
 def _country_ar(dfs):
     c = S.get(dfs, S.COUNTRIES)
-    return {r["Country"]: S.clean(r["Country (AR)"]) or r["Country"] for _, r in c.iterrows()}
+    out = {r["Country"]: S.clean(r["Country (AR)"]) or r["Country"] for _, r in c.iterrows()}
+    out[ALL] = "كل الدول"
+    return out
 
 
 # ── page ─────────────────────────────────────────────────────────────────────
@@ -95,7 +100,8 @@ def render(dfs: dict, lang: str):
 def _breadcrumb(dfs, n, car, lang):
     parts = [("🌍 " + _L(lang, "الدول", "Countries"), dict(country=None, group=None, sector=None, key=None))]
     if n["country"]:
-        parts.append((car.get(n["country"], n["country"]), dict(group=None, sector=None, key=None)))
+        parts.append((car.get(n["country"], n["country"]),
+                      dict(country=None, group=None, sector=None, key=None) if n["country"] == ALL else dict(group=None, sector=None, key=None)))
         for k in ("gi_cty_daily_out", "gi_cty_deck_out"):
             if st.session_state.get("gi_cty_for") != n["country"]:
                 st.session_state[k] = None
@@ -150,6 +156,14 @@ def _country_tiles(dfs, ents, car, lang):
                          _L(lang, "فتح البطاقة", "Open card"), r["Late"]):
                     _go(country=r["Country"], group=r["Group"], sector=r["Sector"], key=r["Key"])
                     st.rerun()
+    fin = ents[ents["Group"] == "financier"]
+    if not fin.empty and not q:
+        c0 = st.columns(4)[0]
+        if _tile(c0, "🏦  " + _L(lang, "الممولون (كل الدول)", "Financiers (all countries)"),
+                 [_L(lang, f"عدد الجهات: {len(fin)} · لا ينطبق عليها تصنيف القائمة", f"{len(fin)} entities · list not applicable")],
+                 "gi_ct_fin", _L(lang, "عرض", "Open"), int(fin["Late"].sum())):
+            _go(country=ALL, group="financier", sector=None, key=None)
+            st.rerun()
     tg = S.get(dfs, S.TARGETS)
     inside = set(S.get(dfs, S.COUNTRIES)["Country"].dropna())
     stats = ents.groupby("Country").agg(n=("Key", "size"), late=("Late", "sum")).reset_index()
@@ -212,13 +226,13 @@ def _sector_tiles(ents, n, lang):
 
 
 def _entity_tiles(ents, n, lang):
-    e = ents[(ents["Country"] == n["country"]) & (ents["Group"] == n["group"])]
+    e = ents[((ents["Country"] == n["country"]) | (n["country"] == ALL)) & (ents["Group"] == n["group"])]
     if n["group"] in E.PRIVATE and n["sector"]:
         e = e[e["Sector"] == n["sector"]]
     order = {"A": 0, "B": 1, "C": 2}
     e = e.assign(_o=e["Priority"].map(order).fillna(3)).sort_values(["Late", "_o", "Name"], ascending=[False, True, True])
     for c, (_, r) in _grid(list(e.iterrows())):
-        lines = [x for x in (r["Type"], " · ".join(v for v in (_v(r["Status"], ""), (f"أولوية {r['Priority']}" if S.clean(r["Priority"]) else "")) if v)) if x]
+        lines = [x for x in (r["Type"] + (f" · {r['Country']}" if n["country"] == ALL else ""), " · ".join(v for v in (_v(r["Status"], ""), (f"أولوية {r['Priority']}" if S.clean(r["Priority"]) else "")) if v)) if x]
         if _tile(c, r["Name"], lines, f"gi_en_{r['Key']}", _L(lang, "فتح البطاقة", "Open card"), int(r["Late"])):
             _go(key=r["Key"])
             st.rerun()

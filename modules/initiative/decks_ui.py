@@ -195,7 +195,8 @@ def add_entities(dfs, ed: pd.DataFrame, src=None) -> dict:
         if not name or not country:
             continue
         et = S.clean(r.get("Entity Type")) or "شركة"
-        base = {"Country": country, "Entity": name, "Entity Type": et, "In List": "ضمن القائمة" if country in inside else "خارج القائمة",
+        base = {"Country": country, "Entity": name, "Entity Type": et,
+                "In List": S.NOT_APPLICABLE if et in S.FINANCIER_TYPES else ("ضمن القائمة" if country in inside else "خارج القائمة"),
                 "Sector": S.clean(r.get("Sector")), "Email": S.clean(r.get("Email")), "Mobile": S.clean(r.get("Mobile")),
                 "Title": S.clean(r.get("Title"))}
         if et in stake_types:
