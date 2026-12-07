@@ -476,6 +476,7 @@ def country_external(dfs, country, ai: dict = None) -> bytes:
     else:
         d.cover("تنمية الاستثمارات من الدول المستهدفة", name, today_ar())
 
+    _mark_external(d)
     new = []
     inv = _investors(dfs, country)
     pa = int((inv["Priority"] == "A").sum())
@@ -558,6 +559,22 @@ def country_external(dfs, country, ai: dict = None) -> bytes:
     if not base:
         d.closing()
     return d.bytes()
+
+
+def _mark_external(d):
+    """The base deck's footer says «داخلي»; an external deck says «خارجي»."""
+    shapes = []
+    for m in d.prs.slide_masters:
+        shapes += list(m.shapes)
+        for l in m.slide_layouts:
+            shapes += list(l.shapes)
+    for sh in shapes:
+        if not sh.has_text_frame:
+            continue
+        for p in sh.text_frame.paragraphs:
+            for r in p.runs:
+                if "داخلي" in r.text and ("·" in p.text or "|" in p.text):
+                    r.text = r.text.replace("داخلي", "خارجي")
 
 
 # ── 3. Internal deck with the latest status ──────────────────────────────────
