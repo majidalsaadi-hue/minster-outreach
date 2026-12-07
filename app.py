@@ -51,6 +51,8 @@ from modules.company_directory import render as render_company_directory
 from modules.report_builder      import render as render_report_builder
 from modules.evaluation          import render as render_evaluation
 from modules.mom_builder         import render as render_mom_builder
+from modules.initiative.pages     import render as render_initiative
+from modules.initiative          import loader as initiative_loader
 
 _PPTX_IMPORT_ERROR = None
 try:
@@ -161,6 +163,7 @@ def render_sidebar():
         # Navigation
         nav_options = {
             T("nav_dashboard"):         "dashboard",
+            ("🌍 تنمية الاستثمارات" if lang() == "ar" else "🌍 Targeted Countries"): "initiative",
             T("nav_outreach"):          "outreach",
             T("nav_investors"):         "investors",
             T("nav_meetings"):          "meetings",
@@ -292,6 +295,35 @@ def _handle_upload(uploaded_file):
         sheet_names = xl_peek.sheet_names
     except Exception as e:
         st.error(f"Cannot read Excel file: {e}")
+        return
+
+    # ── Initiative workbooks: Master Target Tracker, daily trackers, councils list ──
+    if initiative_loader.detect(sheet_names):
+        # The uploader keeps its file across reruns: load each file once, so edits made
+        # in the app afterwards are not overwritten by the same file again.
+        _sig = f"{uploaded_file.name}|{len(raw_bytes)}|{getattr(uploaded_file, 'file_id', '')}"
+        _done = st.session_state.setdefault("gi_ingested", set())
+        if _sig in _done:
+            return
+        _done.add(_sig)
+        if st.session_state["dfs"] is None:
+            st.session_state["dfs"] = {}
+        try:
+            rep = initiative_loader.ingest(st.session_state["dfs"], raw_bytes)
+        except Exception as e:
+            st.error(f"Cannot read the initiative workbook: {e}")
+            return
+        st.session_state["summary"]          = get_summary(st.session_state["dfs"])
+        st.session_state["last_upload_name"] = uploaded_file.name
+        st.session_state["last_upload_time"] = date.today().strftime("%d %b %Y")
+        save_session(st.session_state["dfs"])
+        parts = []
+        if rep.get("countries"):       parts.append(f"{rep['countries']} countries")
+        if "targets_added" in rep:     parts.append(f"{rep['targets_added']} new / {rep['targets_updated']} updated targets")
+        if rep.get("councils"):        parts.append(f"{rep['councils']} councils")
+        if rep.get("stakeholders"):    parts.append(f"{rep['stakeholders']} government & support entities")
+        if rep.get("trips"):           parts.append(f"{rep['trips']} trips")
+        st.success("✅ Initiative data loaded: " + " · ".join(parts))
         return
 
     _OUTREACH_SHEETS = {"الشركات الأجنبية", "الشركات المحلية"}
@@ -898,6 +930,9 @@ def main():
 
     if page == "dashboard":
         render_dashboard()
+
+    elif page == "initiative":
+        render_initiative(dfs or {}, lang())
 
     elif page == "outreach":
         render_outreach(dfs, lang())
