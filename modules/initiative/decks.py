@@ -28,8 +28,14 @@ FONT = "Segoe UI"
 TEMPLATES = D.FILES / "templates"
 BASES = {"external": "external_base.pptx", "internal": "internal_deck.pptx"}
 # Titles of the country-specific slides in the external base deck; these are regenerated.
-COUNTRY_SLIDE_KEYS = ["طبّقنا معايير الدراسة", "طبقنا معايير الدراسة", "الخطوات القادمة", "ذات الأولوية من قائمة",
-                      "الشركات الرومانية", "الشركات البيلاروسية"]
+SLIDE_GROUPS = {   # slide-title keys → which generated slide replaces them
+    "snapshot": ["في خطة المبادرة", "طبّقنا معايير الدراسة", "طبقنا معايير الدراسة", ": ما خرجنا به"],
+    "opps": ["أمثلة المطابقة", "أمثلة الروابط", "الفرص المطروحة"],
+    "steps": ["الخطوات القادمة", "التوصية والمطلوب"],
+    "appendix": ["ذات الأولوية", "ذوو الأولوية", "المستثمرون المحتملون", "الشركات الرومانية", "الشركات البيلاروسية"],
+    "drop": ["الخطة الزمنية ل"],          # the base country's own timeline
+}
+COUNTRY_SLIDE_KEYS = [k for v in SLIDE_GROUPS.values() for k in v]
 MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
 
 
@@ -86,6 +92,58 @@ class Deck:
         self.M = int(self.W * 0.04)
         self.top = int(self.H * 0.17)
         self.bottom = int(self.H * 0.88)
+        self.header = self._find_header_slide() if keep_slides else None
+        if self.header is not None:
+            self.top = int(self.H * 0.21)
+
+    def _find_header_slide(self):
+        """A content slide whose header (band, logo, section label, title) new slides can copy (council-deck design)."""
+        for sl in list(self.prs.slides)[1:]:
+            shapes = list(sl.shapes)
+            band = any(sh.left == 0 and sh.top == 0 and sh.width >= self.W * 0.95 and sh.height < self.H * 0.2 for sh in shapes)
+            title = any(sh.is_placeholder and sh.top < self.H * 0.12 for sh in shapes)
+            if band and title:
+                return sl
+        return None
+
+    def _clone_header(self, title, label):
+        src = self.header
+        s = self.prs.slides.add_slide(src.slide_layout)
+        for ph in list(s.placeholders):
+            ph._element.getparent().remove(ph._element)
+        limit = self.H * 0.15
+        for sh in src.shapes:
+            if sh.top > limit or sh.shape_type == 19:      # header only, no tables
+                continue
+            el = copy.deepcopy(sh._element)
+            s.shapes._spTree.append(el)
+            for blip in el.iter(qn("a:blip")):
+                rid = blip.get(qn("r:embed"))
+                if rid:
+                    part = src.part.related_part(rid)
+                    blip.set(qn("r:embed"), s.part.relate_to(part, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"))
+        for sh in s.shapes:
+            if not sh.has_text_frame or not sh.text_frame.text.strip():
+                continue
+            if sh.is_placeholder:
+                self._set_text(sh.text_frame, title)
+            elif sh.top < self.H * 0.05 and label is not None:
+                self._set_text(sh.text_frame, label)
+        return s
+
+    @staticmethod
+    def _set_text(tf, text):
+        """Replace the text but keep the existing formatting of the first run."""
+        ps = tf.paragraphs
+        for p in ps[1:]:
+            p._p.getparent().remove(p._p)
+        runs = ps[0].runs
+        if runs:
+            runs[0].text = text
+            for r in runs[1:]:
+                r._r.getparent().remove(r._r)
+        else:
+            ps[0].add_run().text = text
 
     def _layout(self, keys):
         for k in keys:
@@ -138,7 +196,12 @@ class Deck:
     def pt(self, n):
         return Pt(n * self.sc)
 
-    def slide(self, title=None, sub=None):
+    def slide(self, title=None, sub=None, label=None):
+        if self.header is not None:
+            s = self._clone_header(title or "", label)
+            if sub:
+                self.text(s, self.M, int(self.H * 0.155), self.W - 2 * self.M, int(self.H * 0.04), [sub], 12, False, GOLD)
+            return s
         s = self.prs.slides.add_slide(self.l_title)
         if title:
             t = s.shapes.title
@@ -161,6 +224,28 @@ class Deck:
                 self.text(s, self.M, y, self.W - 2 * self.M, int(self.H * 0.06), [txt], 16, False, WHITE)
                 y += int(self.H * 0.07)
         return s
+
+    def frame_only(self, title, line):
+        """Keep only the base deck's cover and closing slide; rewrite the cover."""
+        slides = list(self.prs.slides)
+        keep = {0} | {i for i, sl in enumerate(slides) if "شكر" in _title_of(sl)}
+        for i, sl in enumerate(slides):
+            if i not in keep:
+                self.remove(sl)
+        cover = self.prs.slides[0]
+        texts = [sh for sh in cover.shapes if sh.has_text_frame and sh.text_frame.text.strip()]
+        for sh in texts:
+            if sh.is_placeholder or sh is texts[0]:
+                self._set_text(sh.text_frame, title)
+            elif "·" in sh.text_frame.text:
+                self._set_text(sh.text_frame, line)
+            else:
+                self._set_text(sh.text_frame, "المؤشرات العامة، والدول، والمستثمرون")
+
+    def closing_last(self):
+        end = next((sl for sl in self.prs.slides if "شكر" in _title_of(sl)), None)
+        if end is not None:
+            self.move(end, len(self.prs.slides) - 1)
 
     def closing(self, text="شكراً لكم.."):
         s = self.prs.slides.add_slide(self.l_end)
@@ -328,7 +413,10 @@ def _stage_name(i):
 def minister_update(dfs, countries=None, investors="active", max_investors=40) -> bytes:
     """investors: 'active' (introduced or linked to an opportunity), 'priority' (A) or 'none'."""
     E.migrate(dfs)
-    d = Deck(base_path("external") if has_base("external") else None)
+    base = has_base("external")
+    d = Deck(base_path("external") if base else None, keep_slides=base)
+    if base:
+        d.frame_only("تحديث مبادرة تنمية الاستثمارات من الدول المستهدفة", f"تقرير دوري لمعالي الوزير · {today_ar()}")
     car = _country_ar(dfs)
     sm = E.summary(dfs, countries)
     inv_all = _investors(dfs)
@@ -339,7 +427,8 @@ def minister_update(dfs, countries=None, investors="active", max_investors=40) -
     if not clist:
         clist = list(inv_all["Country"].value_counts().head(8).index)
 
-    d.cover("تحديث مبادرة تنمية الاستثمارات من الدول المستهدفة", "تقرير دوري لمعالي الوزير", today_ar())
+    if not base:
+        d.cover("تحديث مبادرة تنمية الاستثمارات من الدول المستهدفة", "تقرير دوري لمعالي الوزير", today_ar())
 
     # overview
     s = d.slide("المؤشرات العامة للمبادرة", f"حتى {today_ar()} · الأرقام من نظام المتابعة")
@@ -393,7 +482,10 @@ def minister_update(dfs, countries=None, investors="active", max_investors=40) -
                                                                               inv["Key"].isin(S.get(dfs, S.LINKS)["Entity Key"])]
         for _, r in inv.sort_values(["Stage"], ascending=False).head(max_investors).iterrows():
             _investor_slide(d, dfs, r, car)
-    d.closing()
+    if base:
+        d.closing_last()
+    else:
+        d.closing()
     return d.bytes()
 
 
@@ -459,29 +551,38 @@ def country_external(dfs, country, ai: dict = None) -> bytes:
     name, cs = data["country_ar"], data["summary"]
     base = has_base("external")
     d = Deck(base_path("external") if base else None, keep_slides=base)
-    insert_at = None
+    places = {}
     if base:
-        for i, sl in enumerate(list(d.prs.slides)):
-            t = _title_of(sl)
-            if any(k in t for k in COUNTRY_SLIDE_KEYS):
-                insert_at = i if insert_at is None else insert_at
-        for sl in [sl for sl in d.prs.slides if any(k in _title_of(sl) for k in COUNTRY_SLIDE_KEYS)]:
+        slides = list(d.prs.slides)
+        removed = []
+        for i, sl in enumerate(slides):
+            tt = _title_of(sl)
+            for cat, keys in SLIDE_GROUPS.items():
+                if any(k in tt for k in keys):
+                    places.setdefault(cat, i)
+                    removed.append(sl)
+                    break
+        for cat in list(places):
+            places[cat] -= sum(1 for sl in removed if slides.index(sl) < places[cat])
+        for sl in removed:
             d.remove(sl)
-        # the cover keeps its design; put the country on it
-        first = d.prs.slides[0] if len(d.prs.slides) else None
-        if first is not None:
-            phs = list(first.placeholders)
-            if len(phs) >= 3:
-                d.write(phs[2].text_frame, [f"{today_ar()} · {name}"], 16, False, None)
+        places.pop("drop", None)
+        old_name, old_council = _base_country(d, dfs)
+        old_adj, new_adj = _adjective(old_council), _adjective(data["info"].get("Business Council"))
+        pairs = [(old_council, data["info"].get("Business Council") or f"مجلس الأعمال المعني بـ{name}"), (old_name, name)]
+        if old_adj and new_adj:
+            pairs += [(f"ال{old_adj}ية", f"ال{new_adj}ية"), (f"ال{old_adj}", f"ال{new_adj}"), (f"{old_adj}ية", f"{new_adj}ية")]
+        pairs += [("منتدى بوخارست", "الرحلة القادمة"), ("وفد مينسك", "الوفد القادم")]
+        _replace_words(d, pairs)
+        _cover_line(d, f"{data['info'].get('Business Council') or name} · {MONTHS[date.today().month - 1]} {date.today().year}")
     else:
         d.cover("تنمية الاستثمارات من الدول المستهدفة", name, today_ar())
-
     _mark_external(d)
     new = []
     inv = _investors(dfs, country)
     pa = int((inv["Priority"] == "A").sum())
     head = ai.get("headline") or f"{name}: {cs['investors']} مستثمراً مستهدفاً، منهم {pa} ذوو أولوية، وعُرضت فرص على {cs['funnel'][2]}"
-    s = d.slide(head, ai.get("context") or f"{name} · {data['info'].get('Phase') or ''} · {data['info'].get('Business Council') or ''}".strip(" ·"))
+    s = d.slide(head, label=name, sub=ai.get("context") or f"{name} · {data['info'].get('Phase') or ''} · {data['info'].get('Business Council') or ''}".strip(" ·"))
     new.append(s)
     y = d.kpis(s, [(str(pa), "مستثمراً ذا أولوية"), (str(cs["government"]), "جهة حكومية وداعمة"),
                    (str(cs["councils"]), "مجلساً وغرفة ومضاعفاً"), (str(cs["opportunities"]), "فرصة معروضة"),
@@ -498,7 +599,7 @@ def country_external(dfs, country, ai: dict = None) -> bytes:
         f"المجالس والغرف: {'، '.join(n[:45] for n in data['councils'][:3])}" if data["councils"] else None) if x]
     d.bullets(s, d.M, y, half, d.bottom - y, "أبرز المعلومات", hl or ["—"])
 
-    s = d.slide(f"الفرص المعروضة على مستثمري {name} ونضجها", "مراحل رحلة المستثمر من التعريف إلى إغلاق الفرصة")
+    s = d.slide(f"الفرص المعروضة على مستثمري {name} ونضجها", "مراحل رحلة المستثمر من التعريف إلى إغلاق الفرصة", label=name)
     new.append(s)
     fw = (d.W - 2 * d.M) * 0.38
     d.funnel(s, cs["funnel"], d.W - d.M - fw, d.top, fw, d.bottom - d.top, cs["investors"])
@@ -520,7 +621,7 @@ def country_external(dfs, country, ai: dict = None) -> bytes:
     else:
         d.text(s, d.M, d.top, tw, int(d.H * 0.1), ["لم تُعرض فرص على مستثمري هذه الدولة بعد"], 12, False, GREY, fill=PALE)
 
-    s = d.slide(f"الخطوات القادمة والمطلوب من الشركاء في {name}")
+    s = d.slide(f"الخطوات القادمة والمطلوب من الشركاء في {name}", label=name)
     new.append(s)
     steps = ai.get("next_steps")
     if not steps:
@@ -542,9 +643,11 @@ def country_external(dfs, country, ai: dict = None) -> bytes:
         x = d.W - d.M - (i + 1) * cw - i * int(d.W * 0.015)
         d.bullets(s, x, yy, cw, d.bottom - yy, t, items, GOLD, 10, fill=PALE)
 
-    if base and insert_at is not None:
-        for n, sl in enumerate(new):
-            d.move(sl, insert_at + n)
+    if base:
+        default = places.get("snapshot", min(places.values()) if places else 1)
+        pos = {"snapshot": default, "opps": places.get("opps", default + 1), "steps": places.get("steps", default + 2)}
+        for n, (sl, cat) in enumerate(sorted(zip(new, ("snapshot", "opps", "steps")), key=lambda x: pos[x[1]])):
+            d.move(sl, pos[cat] + n)
     # appendix: priority companies, 16 per slide
     inv = inv.assign(_o=inv["Priority"].map({"A": 0, "B": 1, "C": 2}).fillna(3)).sort_values(["_o", "Sector", "Name"])
     inv = inv[inv["Priority"].isin(["A", "B"])] if (inv["Priority"].isin(["A", "B"])).sum() >= 5 else inv
@@ -553,12 +656,89 @@ def country_external(dfs, country, ai: dict = None) -> bytes:
              _v(tg.at[r["Key"], "Contact Name"]) if r["Key"] in tg.index else "—"] for _, r in inv.iterrows()]
     for p in range(0, min(len(rows), 64), 16):
         s = d.slide(f"الشركات ذات الأولوية في {name} ({len(rows)} شركة)" + (f" · {p // 16 + 1}" if len(rows) > 16 else ""),
-                    "من سجل المبادرة · المرحلة حسب رحلة المستثمر")
+                    "من سجل المبادرة · المرحلة حسب رحلة المستثمر", label="مرفق")
+        if base:
+            end = next((i for i, sl in enumerate(d.prs.slides) if "شكر" in _title_of(sl)), None)
+            if end is not None:
+                d.move(s, end)
         d.table(s, ["الشركة", "القطاع", "الأولوية", "المرحلة", "جهة الاتصال"], rows[p:p + 16], d.M, d.top, d.W - 2 * d.M,
                 [3, 2, 0.9, 1.8, 2], 9)
     if not base:
         d.closing()
     return d.bytes()
+
+
+def _adjective(council):
+    """«مجلس الأعمال السعودي الروماني» → «روماني»."""
+    c = S.clean(council) or ""
+    parts = c.replace("مجلس الأعمال السعودي", "").strip().split()
+    w = parts[0] if parts else ""
+    return w[2:] if w.startswith("ال") else w
+
+
+def _iter_frames(shapes):
+    for sh in shapes:
+        if sh.shape_type == 6:                       # group
+            yield from _iter_frames(sh.shapes)
+        if sh.has_text_frame:
+            yield sh.text_frame
+        if getattr(sh, "has_table", False) and sh.has_table:
+            for row in sh.table.rows:
+                for cell in row.cells:
+                    yield cell.text_frame
+
+
+def _replace_words(d, pairs):
+    """Swap the base deck's country words for this country's, in every slide, keeping formatting."""
+    pairs = [(a, b) for a, b in pairs if a and a != b]
+    for sl in d.prs.slides:
+        for tf in _iter_frames(sl.shapes):
+            for p in tf.paragraphs:
+                if not any(a in p.text for a, _ in pairs):
+                    continue
+                runs = p.runs
+                done = False
+                for r in runs:
+                    new = r.text
+                    for a, b in pairs:
+                        new = new.replace(a, b)
+                    if new != r.text:
+                        r.text, done = new, True
+                if not done or any(a in p.text for a, _ in pairs):
+                    text = p.text
+                    for a, b in pairs:
+                        text = text.replace(a, b)
+                    if runs:
+                        runs[0].text = text
+                        for r in runs[1:]:
+                            r._r.getparent().remove(r._r)
+
+
+def _base_country(d, dfs):
+    """The base deck's country, from its cover line («مجلس الأعمال السعودي الروماني · ديسمبر 2026»)."""
+    if not len(d.prs.slides):
+        return None, None
+    line = next((sh.text_frame.text for sh in d.prs.slides[0].shapes
+                 if sh.has_text_frame and not sh.is_placeholder and "·" in sh.text_frame.text), "")
+    council = line.split("·")[0].strip()
+    c = S.get(dfs, S.COUNTRIES)
+    hit = c[c["Business Council"].astype(str).str.strip() == council]
+    if len(hit):
+        return S.clean(hit.iloc[0]["Country (AR)"]), council
+    return None, council
+
+
+def _cover_line(d, text):
+    """On a cover made of text boxes, the line with «·» (council · month) names this country's council."""
+    if not len(d.prs.slides):
+        return
+    cands = [sh for sh in d.prs.slides[0].shapes if sh.has_text_frame and not sh.is_placeholder and "·" in sh.text_frame.text]
+    if cands:
+        d._set_text(cands[-1].text_frame, text)
+    else:
+        phs = list(d.prs.slides[0].placeholders)
+        if len(phs) >= 3:
+            d.write(phs[2].text_frame, [text], 16, False, None)
 
 
 def _mark_external(d):
@@ -587,7 +767,7 @@ def internal_update(dfs) -> bytes:
     car = _country_ar(dfs)
     sm = E.summary(dfs)
     new = []
-    s = d.slide("آخر المستجدات: العلاقات مع الدول المستهدفة", f"تحديث آلي من نظام المتابعة · {today_ar()}")
+    s = d.slide("آخر المستجدات: العلاقات مع الدول المستهدفة", f"تحديث آلي من نظام المتابعة · {today_ar()}", label="آخر المستجدات")
     new.append(s)
     f = sm["funnel"]
     y = d.kpis(s, [(str(sm["countries"]), "دولة"), (str(sm["investors"]), "مستثمر"), (str(sm["opportunities"]), "فرصة معروضة"),
@@ -605,7 +785,7 @@ def internal_update(dfs) -> bytes:
         d.table(s, ["الدولة", "المستثمرون", "تم التعريف", "عُرضت فرص", "اجتماعات", "متأخرة"], rows, d.M, y, half,
                 [2, 1.2, 1.2, 1.3, 1.1, 1], 9)
     en = S.get(dfs, S.ENGAGEMENTS).sort_values("Date", ascending=False).head(12)
-    s = d.slide("أحدث الاجتماعات والمهام", "من الوقائع المعتمدة في النظام")
+    s = d.slide("أحدث الاجتماعات والمهام", "من الوقائع المعتمدة في النظام", label="آخر المستجدات")
     new.append(s)
     rows = [[_v(m["Date"]), car.get(m["Country"], _v(m["Country"])), _v(m["Counterpart"]), _v(m["Type"]), _v(m["Summary"])[:90]]
             for _, m in en.iterrows()]

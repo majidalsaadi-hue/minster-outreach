@@ -346,20 +346,51 @@ def master_bytes(dfs: dict) -> bytes:
            f"مُصدَّر من النظام في {S.today()} · لتحديثه: عدّل ثم ارفعه في النظام", heads, rows,
            {"الجهة": 30, "التحديات": 28, "الخطوة القادمة": 28, "المهام المفتوحة": 30, "الفرص المرتبطة": 26, "ملاحظات": 30,
             "البريد": 26, "جهات اتصال أخرى": 28, "مرحلة رحلة المستثمر": 22}, lists, first=True)
-    t = S.get(dfs, S.TASKS)
-    _sheet(wb, "المهام", "المهام", "من الوقائع وبطاقات الجهات",
-           ["الرقم", "الجهة", "الدولة", "المهمة", "المسؤول", "الأولوية", "الموعد", "الحالة", "الاجتماع"],
-           t[["Task ID", "Entity", "Country", "Task", "Owner", "Priority", "Due Date", "Status", "Engagement ID"]].astype(object)
-           .where(t.notna(), None).values.tolist(), {"المهمة": 40, "الجهة": 26})
-    o = S.get(dfs, S.OPPS)
-    _sheet(wb, "الفرص", "الفرص", "بطاقات الفرص في النظام",
-           ["الرقم", "الفرصة", "المدينة", "القيمة (مليون دولار)", "النوع", "المصدر", "القطاع", "الحالة"],
-           o[["Opportunity ID", "Title", "City", "Value (USD m)", "Opportunity Type", "Source", "Sector", "Status"]].astype(object)
-           .where(o.notna(), None).values.tolist(), {"الفرصة": 34})
+    for table, (sheet, cols) in SYSTEM_SHEETS.items():
+        df = S.get(dfs, table)
+        _sheet(wb, sheet, sheet, "من النظام · تُقرأ عند رفع الماستر مرة أخرى", [ar for _, ar in cols],
+               df[[en for en, _ in cols]].astype(object).where(df[[en for en, _ in cols]].notna(), None).values.tolist(),
+               {ar: (36 if en in ("Task", "Summary", "Title", "Decisions", "Next Steps", "Council", "Entity") else 16) for en, ar in cols})
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
 
+
+# System tables carried inside the Master Tracker so one file moves everything (column, Arabic header).
+SYSTEM_SHEETS = {
+    S.COUNTRIES: ("الدول", [("Country", "Country"), ("Country (AR)", "الدولة"), ("Continent", "القارة"), ("Importance", "أهمية المجلس"),
+                            ("Business Council", "مجلس الأعمال"), ("Alternative Channel", "قناة بديلة"), ("Phase", "المرحلة"),
+                            ("FDI Stock KSA 2025 (SAR m)", "رصيد الاستثمار 2025 (مليون ريال)"), ("Note", "ملاحظة")]),
+    S.COUNCILS: ("مجالس الأعمال", [("Council ID", "المعرف"), ("Council", "مجلس الأعمال"), ("Country", "Country"),
+                                   ("Saudi Chair", "رئيس المجلس (الجانب السعودي)"), ("Chair Contact", "تواصل رئيس المجلس"),
+                                   ("Counterpart", "الجهة النظيرة"), ("Counterpart Head", "رئيس الجهة النظيرة"),
+                                   ("Counterpart Contact", "تواصل النظير"), ("Secretary", "أمين المجلس"),
+                                   ("Secretary Contact", "تواصل أمين المجلس"), ("Rating", "تصنيف المجلس"), ("Email", "البريد"),
+                                   ("Notes", "ملاحظات")]),
+    S.ENGAGEMENTS: ("الاجتماعات", [("Engagement ID", "المعرف"), ("Date", "التاريخ"), ("Type", "النوع"), ("Country", "Country"),
+                                   ("Counterpart", "الجهة"), ("Entity Key", "معرف الجهة"), ("Channel", "الطريقة"),
+                                   ("MISA Attendees", "الحضور"), ("Summary", "الخلاصة"), ("Decisions", "أبرز النقاط"),
+                                   ("Next Steps", "الخطوات التالية"), ("Status", "الحالة"), ("Minutes File", "ملف الوقائع"),
+                                   ("Source File", "الملف المصدر")]),
+    S.TASKS: ("المهام", [("Task ID", "المعرف"), ("Entity Key", "معرف الجهة"), ("Entity", "الجهة"), ("Country", "Country"),
+                         ("Task", "المهمة"), ("Owner", "المسؤول"), ("Priority", "الأولوية"), ("Due Date", "الموعد"),
+                         ("Status", "الحالة"), ("Engagement ID", "الاجتماع"), ("Created", "أُنشئت"), ("Done On", "أُنجزت"),
+                         ("Notes", "ملاحظات")]),
+    S.OPPS: ("الفرص", [("Opportunity ID", "المعرف"), ("Title", "الفرصة"), ("City", "المدينة"), ("Region", "المنطقة"),
+                       ("Value (USD m)", "القيمة (مليون دولار)"), ("Opportunity Type", "النوع"), ("Source", "المصدر"),
+                       ("Sector", "القطاع"), ("Owner Entity", "الجهة المالكة"), ("Owner Contact", "تواصل المالك"),
+                       ("Sector Incentives", "الحوافز القطاعية"), ("Investor Incentives", "حوافز المستثمر"),
+                       ("Offtaker", "المشتري"), ("Expected Return", "العائد"), ("Payback", "الاسترداد"),
+                       ("Land / Site", "الموقع"), ("Status", "الحالة"), ("Summary", "نبذة"), ("Key Facts", "حقائق"),
+                       ("Source File", "الملف المصدر"), ("Created", "أُنشئت"), ("Last Updated", "آخر تحديث")]),
+    S.LINKS: ("ربط الفرص", [("Link ID", "المعرف"), ("Opportunity ID", "الفرصة"), ("Entity Key", "معرف الجهة"),
+                            ("Entity", "الجهة"), ("Country", "Country"), ("Role", "الدور"), ("Stage", "المرحلة"),
+                            ("Presented On", "تاريخ العرض"), ("Fit", "مناسبة؟"), ("Financing Amount (USD m)", "مبلغ التمويل"),
+                            ("Financing Share %", "النسبة %"), ("Notes", "ملاحظات"), ("Last Updated", "آخر تحديث")]),
+    S.RELATIONS: ("علاقات الممولين", [("Relation ID", "المعرف"), ("Financier Key", "معرف الممول"), ("Financier", "الممول"),
+                                      ("Company Key", "معرف الشركة"), ("Company", "الشركة"), ("Relation", "العلاقة"),
+                                      ("Notes", "ملاحظات")]),
+}
 
 DAILY_HEADS = ["#", "الدولة", "الجهة", "الفئة", "تم التواصل؟", "متاح للاجتماع", "الحالة", "اجتماع سابق", "التحدي أو الفرصة",
                "اعتماد القطاع", "الفرصة المعروضة", "مصدر الفرصة", "مالك الفرصة", "تواصل مالك الفرصة", "مهتم بالفرصة؟",

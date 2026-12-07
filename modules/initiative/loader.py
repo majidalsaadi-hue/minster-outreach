@@ -34,7 +34,7 @@ def detect(sheet_names) -> list:
     kinds = []
     if "Master list" in names:
         kinds.append("master")
-    if "المتابعة اليومية" in names:
+    if "المتابعة اليومية" in names or "متابعة الشركات" in names:
         kinds.append("daily")
     if "قائمة المجالس" in names:
         kinds.append("councils")
@@ -120,6 +120,8 @@ def _upsert(dfs: dict, table: str, rows: list, key_cols: list, keep_cols: list, 
                 if v is None or c not in df.columns:
                     continue
                 cur = S.clean(df.at[i, c])
+                if c in ("Target ID", "Stakeholder ID", "Council ID") and cur:
+                    continue   # an ID already in the system never changes
                 if c in ("Entity Type", "Type Source") and "Type Source" in df.columns \
                         and S.clean(df.at[i, "Type Source"]) == "تم التحقق":
                     continue   # a classification the team confirmed in the app stays
@@ -231,7 +233,7 @@ def _load_master(dfs: dict, xl) -> dict:
 def _load_daily(dfs: dict, xl) -> dict:
     out = {}
     cmap = _country_map(dfs)
-    d = _table(xl, "المتابعة اليومية", "الجهة")
+    d = _table(xl, "المتابعة اليومية" if "المتابعة اليومية" in xl.sheet_names else "متابعة الشركات", "الجهة")
     avail = _col(d, "متاح للاجتماع")
     pri = {"أ": "A", "ب": "B", "ج": "C"}
     rows = []
@@ -278,6 +280,28 @@ def _load_daily(dfs: dict, xl) -> dict:
             })
         a, u = _upsert(dfs, S.COUNCILS, crow, ["Council"], keep_cols=["Secretary", "Secretary Contact", "Notes"])
         out["councils"] = a + u
+
+    if "متابعة الجهات الحكومية والمجالس" in xl.sheet_names:
+        g = _table(xl, "متابعة الجهات الحكومية والمجالس", "الجهة")
+        srow = []
+        for _, r in g.iterrows():
+            ent = S.clean(r.get("الجهة"))
+            if not ent:
+                continue
+            kind = S.clean(r.get("النوع")) or ""
+            note = " · ".join(x for x in (S.clean(r.get("الجانب")), S.clean(r.get("الحالة")),
+                                          ("آخر اجتماع " + S.clean(r.get("تاريخ آخر اجتماع"))) if S.clean(r.get("تاريخ آخر اجتماع")) else None,
+                                          ("المطلوب: " + S.clean(r.get("المطلوب منهم"))) if S.clean(r.get("المطلوب منهم")) else None,
+                                          ("الخطوة القادمة: " + S.clean(r.get("الخطوة القادمة"))) if S.clean(r.get("الخطوة القادمة")) else None) if x)
+            srow.append({"Country": _to_en(r.get("الدولة"), cmap) or main_country, "Entity": ent,
+                         "Representative": S.clean(r.get("الشخص")) or "—", "Title": S.clean(r.get("المنصب")),
+                         "Type": "جهة حكومية" if "حكوم" in kind else (kind or "جهة داعمة"),
+                         "Entity Type": "جهة حكومية" if "حكوم" in kind else "غرفة أو مجلس أو جمعية",
+                         "Mobile": S.clean(r.get("الجوال")), "Email": S.clean(r.get("البريد")), "Note": note or None})
+        a, u = _upsert(dfs, S.STAKEHOLDERS, srow, ["Country", "Entity", "Representative"], keep_cols=["Note"])
+        out["stakeholders"] = out.get("stakeholders", 0) + a + u
+    if "سجل الأنشطة" in xl.sheet_names:
+        out["meetings"] = _load_activity_log(dfs, _table(xl, "سجل الأنشطة", "التاريخ"), cmap, main_country)
 
     for sheet in xl.sheet_names:
         if sheet in ("الجهات الحكومية والداعمة", "المضاعفون والجهات"):
@@ -333,14 +357,16 @@ def _load_master_v2(dfs: dict, xl) -> dict:
         if not country or not entity:
             continue
         role = g(r, "الدور") or "مستهدف"
-        common = {"Country": country, "Entity": entity, "Master ID": g(r, "المعرف"),
+        mid = g(r, "المعرف") or ""
+        common = {"Country": country, "Entity": entity, "Master ID": mid if mid.startswith("MT-") else None,
                   "In List": g(r, "ضمن القائمة (118)؟"), "Entity Type": g(r, "نوع الجهة")}
         if role in _STAKE_ROLES or str(g(r, "المعرف") or "").startswith("SH-") or role not in ("مستهدف", "دعم تمويلي", None, ""):
-            others.append({**common, "Representative": g(r, "جهة الاتصال") or "—", "Title": g(r, "المنصب"),
+            others.append({**common, "Stakeholder ID": mid if mid.startswith("SH-") else None,
+                           "Representative": g(r, "جهة الاتصال") or "—", "Title": g(r, "المنصب"),
                            "Type": role, "Email": g(r, "البريد"), "Mobile": g(r, "الجوال"), "Note": g(r, "ملاحظات")})
             continue
         targets.append({
-            **common, "Role": role, "Type Source": g(r, "مصدر التصنيف"),
+            **common, "Target ID": mid if mid.startswith("TG-") else None, "Role": role, "Type Source": g(r, "مصدر التصنيف"),
             "Priority": _PRI.get(g(r, "الأولوية") or "", g(r, "الأولوية")), "Quick Win": g(r, "فوز سريع"),
             "Status": g(r, "الحالة"), "Contacted": g(r, "تم التواصل؟"), "Prior Meeting": g(r, "علاقة أو اجتماع سابق"),
             "Available for Meeting": g(r, "متاح للاجتماع"), "Opportunity": g(r, "الفرصة المعروضة") or g(r, "الفرصة أو التحدي"),
@@ -358,10 +384,89 @@ def _load_master_v2(dfs: dict, xl) -> dict:
             "Challenges": g(r, "التحديات"), "Residency Status": g(r, "الإقامة المميزة"),
         })
     keep = _KEEP_TARGET + ["Priority"]
+    out = {}
+    if "الدول (118)" in xl.sheet_names:          # the reference list in the first Master Tracker
+        c = _table(xl, "الدول (118)", "Country")
+        rows = [{"Country": S.clean(r.get("Country")), "Country (AR)": S.clean(r.get("الدولة")), "Continent": S.clean(r.get("القارة")),
+                 "Phase": S.clean(r.get("مرحلة الدولة")), "Importance": S.clean(r.get("أهمية المجلس")),
+                 "Business Council": S.clean(r.get("مجلس الأعمال"))} for _, r in c.iterrows() if S.clean(r.get("Country"))]
+        a, u = _upsert(dfs, S.COUNTRIES, rows, ["Country"], keep_cols=["Country (AR)", "Business Council"])
+        out["countries"] = a + u
     a, u = _upsert(dfs, S.TARGETS, targets, ["Country", "Entity"], keep, "Target ID", "TG")
-    out = {"targets_added": a, "targets_updated": u}
+    out.update({"targets_added": a, "targets_updated": u})
     a, u = _upsert(dfs, S.STAKEHOLDERS, others, ["Country", "Entity", "Representative"], keep_cols=["Note"])
     out["stakeholders"] = a + u
+    from modules.initiative import entities as E
+    E.ensure_ids(dfs)
+    idmap = {}
+    tg = {(S.norm(x["Country"]), S.norm(x["Entity"])): x["Target ID"] for _, x in S.get(dfs, S.TARGETS).iterrows()}
+    sh = {(S.norm(x["Country"]), S.norm(x["Entity"])): x["Stakeholder ID"] for _, x in S.get(dfs, S.STAKEHOLDERS).iterrows()}
+    for _, r in m.iterrows():
+        mid = g(r, "المعرف") or ""
+        k = (S.norm(g(r, "Country")), S.norm(g(r, "الجهة")))
+        if mid.startswith("TG-") and k in tg:
+            idmap[mid] = tg[k]
+        elif mid.startswith("SH-") and k in sh:
+            idmap[mid] = sh[k]
+    out.update(_load_system_sheets(dfs, xl, idmap))
+    return out
+
+
+def _load_system_sheets(dfs: dict, xl, idmap: dict = None) -> dict:
+    """The system tables carried inside an exported Master Tracker. Rows are matched by their content, not by
+    the file's IDs, so a file made on another copy of the system never overwrites or mislinks anything here."""
+    from modules.initiative.reports import SYSTEM_SHEETS
+    spec = {  # table: (match on, id column, id prefix, columns holding entity keys, columns holding other IDs)
+        S.COUNTRIES:   (["Country"], None, None, [], {}),
+        S.COUNCILS:    (["Council"], "Council ID", "CO", [], {}),
+        S.ENGAGEMENTS: (["Date", "Counterpart"], "Engagement ID", "EN", ["Entity Key"], {}),
+        S.TASKS:       (["Task", "Entity"], "Task ID", "TK", ["Entity Key"], {"Engagement ID": S.ENGAGEMENTS}),
+        S.OPPS:        (["Title", "City"], "Opportunity ID", "OP", [], {}),
+        S.LINKS:       (["Opportunity ID", "Entity Key"], "Link ID", "LK", ["Entity Key"], {"Opportunity ID": S.OPPS}),
+        S.RELATIONS:   (["Financier Key", "Company Key", "Relation"], "Relation ID", "RL", ["Financier Key", "Company Key"], {}),
+    }
+    idmap = dict(idmap or {})
+    out = {}
+    for table, (sheet, cols) in SYSTEM_SHEETS.items():
+        if sheet not in xl.sheet_names:
+            continue
+        df = _table(xl, sheet, cols[0][1])
+        if df.empty:
+            df = _table(xl, sheet, cols[1][1])      # an older sheet without the ID column
+        if df.empty:
+            continue
+        key_cols, id_col, prefix, ent_cols, ref_cols = spec[table]
+        back = {ar: en for en, ar in cols}
+        cmap = _country_map(dfs)
+        rows, olds = [], []
+        for _, r in df.iterrows():
+            row = {back[c]: S.clean(v) for c, v in r.items() if c in back}
+            if not row.get("Country") and S.clean(r.get("الدولة")) and table != S.COUNTRIES:
+                row["Country"] = _to_en(r.get("الدولة"), cmap)
+            for c in ent_cols:
+                if row.get(c):
+                    row[c] = idmap.get(row[c], row[c])
+            for c, ref in ref_cols.items():
+                if row.get(c):
+                    row[c] = idmap.get((ref, row[c]), row[c])
+            old = row.pop(id_col, None) if id_col else None
+            if all(row.get(k) for k in key_cols):
+                rows.append(row)
+                olds.append(old)
+        if table == S.COUNCILS:
+            a, u = _upsert(dfs, table, rows, key_cols, keep_cols=["Secretary", "Secretary Contact", "Notes"], id_col=id_col, id_prefix=prefix)
+        else:
+            a, u = _upsert(dfs, table, rows, key_cols, keep_cols=[], id_col=id_col, id_prefix=prefix)
+        out[sheet] = a + u
+        if id_col:   # file ID → the ID this system uses for the same row
+            cur = S.get(dfs, table)
+            look = {tuple(S.norm(x[k]) for k in key_cols): x[id_col] for _, x in cur.iterrows()}
+            for row, old in zip(rows, olds):
+                new = look.get(tuple(S.norm(row.get(k)) for k in key_cols))
+                if old and new:
+                    idmap[(table, old)] = new
+                    if table == S.COUNCILS:
+                        idmap[old] = new
     return out
 
 
@@ -434,3 +539,114 @@ def add_crm_investors(dfs: dict, ids: list) -> int:
                      "Last Updated": S.today()})
     a, _ = _upsert(dfs, S.TARGETS, rows, ["Country", "Entity"], _KEEP_TARGET + ["Priority"], "Target ID", "TG")
     return a
+
+
+# ── activity log (سجل الأنشطة) → meetings ───────────────────────────────────
+def _load_activity_log(dfs, log, cmap, main_country) -> int:
+    en = S.get(dfs, S.ENGAGEMENTS)
+    seen = {(S.clean(d), S.norm(c)) for d, c in zip(en["Date"], en["Counterpart"])}
+    rows = []
+    for _, r in log.iterrows():
+        d = S.clean(r.get("التاريخ"))
+        who = S.clean(r.get("الطرف الآخر (الاسم والصفة)")) or S.clean(r.get("المجلس"))
+        if not d or not who or (d[:10], S.norm(who)) in seen:
+            continue
+        seen.add((d[:10], S.norm(who)))
+        country = S.clean(r.get("الدولة")) or ""
+        council = S.clean(r.get("المجلس")) or ""
+        co = S.get(dfs, S.COUNCILS)
+        hit = co[co["Council"].astype(str).map(S.norm) == S.norm(council.split("·")[0])]
+        rows.append({"Entity Key": S.clean(hit.iloc[0]["Council ID"]) if len(hit) else None,
+                     "Engagement ID": None, "Date": d[:10], "Type": "مجلس أعمال" if council else "أصحاب المصلحة",
+                     "Country": _to_en(country.split("·")[0].strip(), cmap) or main_country, "Counterpart": who,
+                     "Counterpart Role": S.clean(r.get("الجانب")), "Channel": None,
+                     "Summary": " · ".join(x for x in (S.clean(r.get("المجلس")), S.clean(r.get("نوع النشاط"))) if x) or None,
+                     "Next Steps": S.clean(r.get("المخرجات والخطوة القادمة")),
+                     "Status": "مغلق" if S.clean(r.get("الحالة")) in ("منعقد", "تم", "مكتمل") else "مفتوح",
+                     "Decisions": S.clean(r.get("ملاحظات")), "Source File": "سجل الأنشطة"})
+    for row in rows:
+        row["Engagement ID"] = S.next_id(en, "Engagement ID", "EN")
+        en = pd.concat([en, pd.DataFrame([row])], ignore_index=True)
+    S.put(dfs, S.ENGAGEMENTS, en)
+    return len(rows)
+
+
+# ── approved minutes («وقائع» Word) → meeting + tasks ────────────────────────
+_AR_MONTHS = {m: i for i, m in enumerate(["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس",
+                                          "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"], 1)}
+
+
+def parse_minutes(data: bytes) -> dict:
+    """Read a minutes file in the approved template back into its parts."""
+    from docx import Document
+
+    def cells(row):
+        out, seen = [], set()
+        for c in row.cells:
+            if id(c._tc) not in seen:
+                seen.add(id(c._tc))
+                out.append(c.text.strip())
+        return out
+    d = Document(io.BytesIO(data))
+    T = d.tables
+    meta = cells(T[0].rows[1]) + ["", "", "", ""]
+    points = [p.text.strip() for p in T[1].rows[0].cells[0].paragraphs if p.text.strip()]
+    tasks = [cells(r)[1:5] for r in list(T[2].rows)[1:] if len(cells(r)) > 1 and cells(r)[1]]
+    att = [cells(r)[1:3] for r in list(T[3].rows)[1:] if len(cells(r)) > 1 and cells(r)[1]]
+    m = re.search(r"(\d{1,2})\s+(\S+)\s+(\d{4})", meta[3])
+    iso = f"{m.group(3)}-{_AR_MONTHS.get(m.group(2), 1):02d}-{int(m.group(1)):02d}" if m and m.group(2) in _AR_MONTHS else None
+    return {"title": meta[0], "location": meta[1], "day": meta[2], "date": meta[3], "date_iso": iso,
+            "points": points, "tasks": tasks, "attendees": att}
+
+
+def ingest_minutes(dfs: dict, data: bytes, name: str, entity_key=None, kept=None) -> dict:
+    """Log approved minutes as a meeting on the entity card, and their actions as tasks. Skips a file already loaded."""
+    from modules.initiative import entities as E
+    spec = parse_minutes(data)
+    en = S.get(dfs, S.ENGAGEMENTS)
+    if ((en["Source File"] == name) | (en["Minutes File"] == kept)).any() if kept else (en["Source File"] == name).any():
+        return {"meetings": 0, "tasks": 0}
+    ents = E.frame(dfs)
+    if not entity_key:
+        title = S.norm(spec["title"])
+        best = None
+        for _, r in ents[ents["Group"] == "council"].iterrows():
+            n = S.norm(r["Name"])
+            if n and n in title:
+                best = r["Key"] if best is None or len(n) > len(S.norm(ents.set_index("Key").at[best, "Name"])) else best
+        if best is None:                 # «مجلس الأعمال الكازاخي السعودي» → the Kazakh council, by the adjective's stem
+            from modules.initiative.decks import _adjective
+            for _, r in ents[ents["Group"] == "council"].iterrows():
+                stem = _adjective(r["Name"])[:5]
+                if len(stem) >= 4 and stem in spec["title"] and S.clean(r["Name"]).startswith("مجلس الأعمال السعودي"):
+                    best = r["Key"]
+                    break
+        entity_key = best
+    table, idx, r = E.record(dfs, entity_key) if entity_key else (None, None, None)
+    name_ = (S.clean(r.get("Council")) or S.clean(r.get("Entity"))) if r is not None else spec["title"]
+    country = S.clean(r.get("Country")) if r is not None else None
+    eid = S.next_id(en, "Engagement ID", "EN")
+    row = {c: None for c in en.columns}
+    row.update({"Engagement ID": eid, "Date": spec["date_iso"] or S.today(),
+                "Type": "مجلس أعمال" if table == S.COUNCILS else "أصحاب المصلحة", "Country": country, "Counterpart": name_,
+                "Entity Key": entity_key, "Linked Target": entity_key if table == S.TARGETS else None,
+                "Channel": "افتراضي" if "افتراض" in spec["location"] else "حضوري",
+                "MISA Attendees": "، ".join(a[0] for a in spec["attendees"]) or None,
+                "Summary": spec["title"], "Decisions": "\n".join(spec["points"]) or None,
+                "Next Steps": "\n".join(t[0] for t in spec["tasks"]) or None,
+                "Status": "مفتوح" if spec["tasks"] else "مغلق", "Minutes File": kept, "Source File": name})
+    S.put(dfs, S.ENGAGEMENTS, pd.concat([en, pd.DataFrame([row])], ignore_index=True))
+    tk = S.get(dfs, S.TASKS)
+    new = []
+    for t_ in spec["tasks"]:
+        t_ = (list(t_) + ["", "", "", ""])[:4]
+        new.append({"Task ID": None, "Entity Key": entity_key, "Entity": name_, "Country": country, "Task": t_[0],
+                    "Owner": t_[1] or None, "Priority": {"مهم جداً": "عالية", "مهم": "متوسطة"}.get(t_[2], t_[2] or None),
+                    "Due Date": t_[3] if re.match(r"\d{4}-\d{2}-\d{2}$", t_[3] or "") else None,
+                    "Notes": None if re.match(r"\d{4}-\d{2}-\d{2}$", t_[3] or "") else (("الموعد: " + t_[3]) if t_[3] else None),
+                    "Status": "مفتوحة", "Engagement ID": eid, "Created": S.today()})
+    for n in new:
+        n["Task ID"] = S.next_id(tk, "Task ID", "TK")
+        tk = pd.concat([tk, pd.DataFrame([n])], ignore_index=True)
+    S.put(dfs, S.TASKS, tk)
+    return {"meetings": 1, "tasks": len(new), "entity": entity_key, "engagement": eid}

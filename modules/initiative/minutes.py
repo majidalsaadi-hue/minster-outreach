@@ -52,6 +52,24 @@ def render(dfs: dict, lang: str):
     if d:
         review(dfs, d, lang)
 
+    with st.expander(_L(lang, "📎 رفع وقائع معتمدة جاهزة (Word بالنموذج المعتمد)", "📎 Upload approved minutes (Word)")):
+        st.caption(_L(lang, "لا يحتاج ذكاءً اصطناعياً: يُقرأ النموذج مباشرة، ويُسجل الاجتماع وتُضاف مهامه.",
+                          "Read directly from the template; no AI needed."))
+        ups = st.file_uploader(_L(lang, "ملفات الوقائع", "Minutes files"), type=["docx"], accept_multiple_files=True, key="gi_min_ready")
+        ents = E.frame(dfs)
+        labels = {"": _L(lang, "تعرّف تلقائي على المجلس", "Detect the council")} | {k: f"{n} · {c}" for k, n, c in zip(ents["Key"], ents["Name"], ents["Country"])}
+        ent = st.selectbox(_L(lang, "الجهة المرتبطة", "Linked entity"), list(labels), format_func=labels.get, key="gi_min_ready_ent")
+        if st.button(_L(lang, "تسجيل", "Load"), key="gi_min_ready_go", disabled=not ups):
+            from modules.initiative import loader as LD
+            n_m = n_t = 0
+            for f in ups:
+                kept = D.keep("meetings/minutes", f.name, f.getvalue())
+                rep = LD.ingest_minutes(dfs, f.getvalue(), f.name, ent or None, kept)
+                n_m += rep["meetings"]
+                n_t += rep["tasks"]
+            _save(dfs)
+            st.success(_L(lang, f"سُجّل {n_m} اجتماع و{n_t} مهمة", f"{n_m} meetings, {n_t} tasks"))
+
 
 def review(dfs: dict, d: dict, lang: str):
     ents = E.frame(dfs)
