@@ -15,8 +15,12 @@ STAKEHOLDERS = "GI Stakeholders"
 COUNCILS     = "GI Councils"
 TRIPS        = "GI Trips"
 ENGAGEMENTS  = "GI Engagements"
+OPPS         = "GI Opportunities"
+LINKS        = "GI Opportunity Links"
+TASKS        = "GI Tasks"
+RELATIONS    = "GI Relations"
 
-ALL_TABLES = [COUNTRIES, TARGETS, STAKEHOLDERS, COUNCILS, TRIPS, ENGAGEMENTS]
+ALL_TABLES = [COUNTRIES, TARGETS, STAKEHOLDERS, COUNCILS, TRIPS, ENGAGEMENTS, OPPS, LINKS, TASKS, RELATIONS]
 
 COLUMNS = {
     COUNTRIES: [
@@ -34,15 +38,18 @@ COLUMNS = {
         # added with the consolidated Master Tracker
         "Master ID", "In List", "Entity Type", "Type Source", "Role", "Quick Win", "Other Contacts",
         "KSA Presence", "Indicative Ticket", "Premium Residency", "Regional HQ", "Source File",
+        # entity card
+        "Challenges", "Residency Status", "Residency Notes", "Profile",
     ],
     STAKEHOLDERS: [
         "Country", "Entity", "Representative", "Title", "Type", "Email", "Mobile", "Note",
         "Master ID", "In List", "Entity Type",
+        "Stakeholder ID", "Liaison Officer", "Liaison Contact", "Sector", "Profile",
     ],
     COUNCILS: [
         "Council", "Country", "Saudi Chair", "Chair Contact", "Counterpart",
         "Counterpart Head", "Counterpart Contact", "Secretary", "Secretary Contact",
-        "Rating", "Email", "Notes",
+        "Rating", "Email", "Notes", "Council ID",
     ],
     TRIPS: [
         "Trip ID", "Phase", "Window", "Start Date", "End Date", "Countries",
@@ -53,6 +60,24 @@ COLUMNS = {
         "Engagement ID", "Date", "Type", "Country", "Counterpart", "Counterpart Role",
         "Trip ID", "Linked Target", "Channel", "MISA Attendees", "Other Attendees",
         "Summary", "Decisions", "Next Steps", "Owner", "Due Date", "Status",
+        "Entity Key", "Minutes File", "Source File",
+    ],
+    OPPS: [
+        "Opportunity ID", "Title", "City", "Region", "Value (USD m)", "Opportunity Type", "Source", "Sector",
+        "Owner Entity", "Owner Contact", "Sector Incentives", "Investor Incentives", "Offtaker",
+        "Expected Return", "Payback", "Land / Site", "Status", "Summary", "Key Facts", "Source File",
+        "Created", "Last Updated",
+    ],
+    LINKS: [
+        "Link ID", "Opportunity ID", "Entity Key", "Entity", "Country", "Role", "Stage", "Presented On",
+        "Fit", "Financing Amount (USD m)", "Financing Share %", "Notes", "Last Updated",
+    ],
+    TASKS: [
+        "Task ID", "Entity Key", "Entity", "Country", "Task", "Owner", "Priority", "Due Date", "Status",
+        "Engagement ID", "Created", "Done On", "Notes",
+    ],
+    RELATIONS: [
+        "Relation ID", "Financier Key", "Financier", "Company Key", "Company", "Relation", "Notes",
     ],
 }
 
@@ -83,6 +108,16 @@ IN_LIST = ["ضمن القائمة", "خارج القائمة"]
 ENTITY_TYPES = ["شركة", "شركة عائلية", "صندوق سيادي", "صندوق خاص", "مكتب عائلي", "بنك", "جهة تمويل تنموية",
                 "جهة حكومية", "غرفة أو مجلس أو جمعية", "أخرى"]
 TYPE_SOURCES = ["من المصدر", "آلي", "آلي – يحتاج تحقق", "افتراضي – يحتاج تحقق", "تم التحقق"]
+RESIDENCY = ["لم يُطرح", "يرغب بها", "في مرحلة الإصدار", "صدرت", "لا يرغب بها"]
+CLOSE_STAGES = ["عُرضت", "أبدى اهتماماً", "زيارة أو دراسة", "عرض أو شروط مبدئية", "اتفاقية أو مذكرة", "إغلاق", "لم تناسبه"]
+FIT = ["لم تُعرض بعد", "قيد الدراسة", "ناسبته", "لم تناسبه"]
+LINK_ROLES = ["مستثمر", "ممول", "شريك"]
+OPP_TYPES = ["مشروع جديد", "استحواذ أو شراكة", "شراكة مع القطاع العام (PPP)", "توطين", "أصل قائم (Brownfield)",
+             "تمويل", "أخرى"]
+OPP_STATUSES = ["متاحة", "قيد التسويق", "محجوزة", "مغلقة"]
+TASK_STATUSES = ["مفتوحة", "قيد التنفيذ", "مكتملة"]
+TASK_PRIORITIES = ["عالية", "متوسطة", "منخفضة"]
+RELATION_KINDS = ["يدير علاقتها", "مهتمة بالتمويل"]
 TRIP_STATUSES = ["مخطط", "قيد التحضير", "مؤكد", "جارٍ", "منتهٍ", "مؤجل"]
 
 # Who the meeting was with: the five kinds the initiative tracks.

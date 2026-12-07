@@ -247,3 +247,17 @@ sheets starting with `GI `).
 - Uploading the consolidated **Master Tracker** (sheet «الماستر») adds and updates targets and government/support entities. Nothing already in the system is removed, and follow-up fields typed in the app are kept.
 - Every target and entity gets **ضمن/خارج القائمة** (inside or outside the 118-country list) and **نوع الجهة**: شركة، شركة عائلية، صندوق سيادي، صندوق خاص، مكتب عائلي، بنك، جهة تمويل تنموية، جهة حكومية، غرفة أو مجلس أو جمعية. The type is worked out by rules (`modules/initiative/classify.py`). The type source says which ones need checking, and a type set to «تم التحقق» is never overwritten by a later upload.
 - The **🏢 CRM investors** tab places the investors already in the CRM's Investor Master inside or outside the list, types them, and adds the chosen ones to the initiative targets. The Investor Master itself is not changed.
+
+### Entity cards, opportunities, minutes and tasks
+- **🗂️ Entity cards:** the user picks a country, then a group (government, companies, investors and funds, family offices, financiers, councils and chambers), then a sector for private entities, then an entity to open its card. The card shows:
+  - the last meeting, the last update, open and overdue items, and contacts;
+  - the linked opportunities, each with its closing stage (عُرضت ← أبدى اهتماماً ← زيارة أو دراسة ← عرض أو شروط مبدئية ← اتفاقية أو مذكرة ← إغلاق / لم تناسبه) and whether it fits;
+  - challenges and premium-residency status;
+  - the liaison officer, for government entities;
+  - for financiers: the opportunities they would finance with amount and share, and the companies they manage or that are interested;
+  - meetings with their minutes, and tasks.
+- **Briefing file:** a Word briefing for any card. It is built from the system data, or with Claude, which adds the profile, talking points, questions and asks.
+- **💼 Opportunities:** upload Excel, PowerPoint, Word, PDF or an image. Claude extracts the city, value in USD, type, source, sector and investor incentives, offtaker and returns. The user reviews the result and saves it as a card, which can be linked to entities and downloaded as PowerPoint slides on the MISA master.
+- **🤝 Meetings and tasks:** upload a meeting document in any format to get minutes on the approved «وقائع» template (`templates/waqai_template.docx`). Approving the minutes logs the meeting on the entity card, turns the actions into tasks and keeps a permanent copy. The task tracker shows open and overdue tasks across all entities.
+- **⚙️ Settings:** the Claude API key. It is read from the key typed in the app, from `ANTHROPIC_API_KEY`, or from `~/.misa_crm/settings.json`. Uploaded and generated files are kept in `~/.misa_crm/files/`.
+
