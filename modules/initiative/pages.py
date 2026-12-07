@@ -10,6 +10,11 @@ import streamlit as st
 from modules.initiative import store as S
 from modules.initiative import reports as R
 from modules.initiative import loader as LD
+from modules.initiative import cards as CARDS
+from modules.initiative import opps as OPPS
+from modules.initiative import minutes as MINUTES
+from modules.initiative import ai as AI
+from modules.initiative import entities as E
 from modules.persistence import save_session
 
 MET = R.MET
@@ -69,25 +74,96 @@ def render(dfs: dict, lang: str):
         return
 
     tabs = st.tabs([
+        _L(lang, "🗂️ بطاقات الجهات", "🗂️ Entity cards"),
+        _L(lang, "💼 الفرص", "💼 Opportunities"),
+        _L(lang, "🤝 الاجتماعات والمهام", "🤝 Meetings & tasks"),
         _L(lang, "🗺️ الدول والمراحل", "🗺️ Countries & phases"),
-        _L(lang, "🎯 المستهدفون والمتابعة", "🎯 Targets & follow-up"),
-        _L(lang, "✈️ الرحلات واللقاءات", "✈️ Trips"),
-        _L(lang, "🤝 الاجتماعات", "🤝 Meetings"),
-        _L(lang, "📄 التقارير والعروض", "📄 Reports"),
+        _L(lang, "🎯 جدول المستهدفين", "🎯 Targets table"),
+        _L(lang, "✈️ الرحلات", "✈️ Trips"),
+        _L(lang, "📄 التقارير", "📄 Reports"),
         _L(lang, "🏢 مستثمرو النظام", "🏢 CRM investors"),
+        _L(lang, "⚙️ الإعدادات", "⚙️ Settings"),
     ])
     with tabs[0]:
-        _countries_tab(dfs, lang)
+        CARDS.render(dfs, lang)
     with tabs[1]:
-        _targets_tab(dfs, lang)
+        OPPS.render(dfs, lang)
     with tabs[2]:
-        _trips_tab(dfs, lang)
-    with tabs[3]:
+        MINUTES.render(dfs, lang)
+        st.markdown("---")
+        _tasks_tracker(dfs, lang)
+        st.markdown("---")
         _meetings_tab(dfs, lang)
+    with tabs[3]:
+        _countries_tab(dfs, lang)
     with tabs[4]:
-        _reports_tab(dfs, lang)
+        _targets_tab(dfs, lang)
     with tabs[5]:
+        _trips_tab(dfs, lang)
+    with tabs[6]:
+        _reports_tab(dfs, lang)
+    with tabs[7]:
         _crm_tab(dfs, lang)
+    with tabs[8]:
+        _settings_tab(lang)
+
+
+def _tasks_tracker(dfs, lang):
+    t = S.get(dfs, S.TASKS)
+    st.markdown(_L(lang, f"### 📋 متابعة المهام ({len(t)})", f"### 📋 Task tracker ({len(t)})"))
+    if t.empty:
+        st.caption(_L(lang, "تظهر هنا المهام من الوقائع وبطاقات الجهات.", "Tasks from minutes and cards show here."))
+        return
+    t = t.assign(Late=[E._late(d, s) for d, s in zip(t["Due Date"], t["Status"])])
+    k = st.columns(4)
+    k[0].metric(_L(lang, "مفتوحة", "Open"), int((t["Status"] != "مكتملة").sum()))
+    k[1].metric(_L(lang, "متأخرة", "Overdue"), int(t["Late"].sum()))
+    k[2].metric(_L(lang, "قيد التنفيذ", "In progress"), int((t["Status"] == "قيد التنفيذ").sum()))
+    k[3].metric(_L(lang, "مكتملة", "Done"), int((t["Status"] == "مكتملة").sum()))
+    f = st.columns(4)
+    stt = f[0].multiselect(_L(lang, "الحالة", "Status"), S.TASK_STATUSES, default=["مفتوحة", "قيد التنفيذ"], key="gi_tt_s")
+    own = f[1].multiselect(_L(lang, "المسؤول", "Owner"), sorted(t["Owner"].dropna().unique()), key="gi_tt_o")
+    cty = f[2].multiselect(_L(lang, "الدولة", "Country"), sorted(t["Country"].dropna().unique()), key="gi_tt_c")
+    late = f[3].checkbox(_L(lang, "المتأخرة فقط", "Overdue only"), key="gi_tt_l")
+    v = t
+    if stt:
+        v = v[v["Status"].isin(stt)]
+    if own:
+        v = v[v["Owner"].isin(own)]
+    if cty:
+        v = v[v["Country"].isin(cty)]
+    if late:
+        v = v[v["Late"]]
+    v = v.sort_values(["Late", "Due Date"], ascending=[False, True])
+    v = v.assign(Task=[("⏰ " if l else "") + str(x) for x, l in zip(v["Task"], v["Late"])])
+    cols = ["Task ID", "Entity", "Country", "Task", "Owner", "Priority", "Due Date", "Status", "Notes", "Engagement ID"]
+    ed = st.data_editor(v[cols].astype(object).where(v[cols].notna(), None), hide_index=True, use_container_width=True,
+                        disabled=["Task ID", "Entity", "Country", "Engagement ID"], key="gi_tt_ed",
+                        column_config=CARDS.colcfg(lang, cols, {"Status": ("select", S.TASK_STATUSES),
+                                                                "Priority": ("select", S.TASK_PRIORITIES), "Task": ("wide",)}))
+    if st.button(_L(lang, "💾 حفظ المهام", "💾 Save tasks"), key="gi_tt_save"):
+        CARDS.save_tasks(dfs, ed)
+        st.rerun()
+
+
+def _settings_tab(lang):
+    st.markdown(_L(lang, "### ⚙️ ربط Claude API", "### ⚙️ Claude API"))
+    st.caption(_L(lang, "يُستخدم لاستخراج الفرص من الملفات، وإعداد الوقائع، والملفات التحضيرية. المستندات المرفوعة تُرسل إلى خدمة "
+                        "Claude عند الضغط على الزر فقط.", "Used to extract opportunities, draft minutes and briefings."))
+    have = AI.get_key(st.session_state)
+    st.write(_L(lang, "الحالة: ", "Status: ") + ("✅ " + _L(lang, "المفتاح متوفر", "key found") if have else "❌ " + _L(lang, "لا يوجد مفتاح", "no key")))
+    k = st.text_input(_L(lang, "المفتاح (sk-ant-…)", "Key (sk-ant-…)"), type="password", key="gi_api_key")
+    keep = st.checkbox(_L(lang, "احفظ المفتاح على هذا الجهاز", "Save the key on this computer"), key="gi_api_keep")
+    if st.button(_L(lang, "حفظ واختبار", "Save and test"), key="gi_api_test", disabled=not k):
+        if keep:
+            AI.save_key(k)
+        try:
+            import anthropic
+            anthropic.Anthropic(api_key=k.strip()).messages.create(model=AI.model(), max_tokens=5,
+                                                                     messages=[{"role": "user", "content": "ping"}])
+            st.success(_L(lang, "✅ الاتصال يعمل", "✅ Connected"))
+        except Exception as e:
+            st.error(_L(lang, f"تعذر الاتصال: {e}", f"Failed: {e}"))
 
 
 # ── 1. countries & phases ────────────────────────────────────────────────────
@@ -514,7 +590,7 @@ def _meetings_tab(dfs, lang):
     op = op[op["Next Steps"].notna()]
     if not op.empty:
         op["_d"] = pd.to_datetime(op["Due Date"], errors="coerce")
-        late = op[op["_d"].notna() & (op["_d"].dt.date < date.today())]
+        late = op[op["_d"].notna() & (op["_d"] < pd.Timestamp(date.today()))]
         st.markdown(f"**{_L(lang, 'المهام المفتوحة', 'Open follow-ups')}** ({len(op)}) · "
                     f"{_L(lang, 'متأخرة', 'overdue')}: {len(late)}")
         st.dataframe(op.sort_values("_d")[["Due Date", "Owner", "Next Steps", "Counterpart", "Type", "Status"]],

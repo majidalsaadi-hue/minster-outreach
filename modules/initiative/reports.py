@@ -23,7 +23,8 @@ MET = ["تم الاجتماع", "متابعة", "صفقة"]
 # ── Excel ────────────────────────────────────────────────────────────────────
 def excel_bytes(dfs: dict) -> bytes:
     names = {S.COUNTRIES: "الدول", S.TARGETS: "المستهدفون", S.TRIPS: "الرحلات",
-             S.ENGAGEMENTS: "الاجتماعات", S.COUNCILS: "مجالس الأعمال", S.STAKEHOLDERS: "الجهات الحكومية والداعمة"}
+             S.ENGAGEMENTS: "الاجتماعات", S.COUNCILS: "مجالس الأعمال", S.STAKEHOLDERS: "الجهات الحكومية والداعمة",
+             S.TASKS: "المهام", S.OPPS: "الفرص", S.LINKS: "ربط الفرص بالجهات", S.RELATIONS: "علاقات الممولين"}
     buf = io.BytesIO()
     with pd.ExcelWriter(buf, engine="openpyxl") as xw:
         for t, n in names.items():
