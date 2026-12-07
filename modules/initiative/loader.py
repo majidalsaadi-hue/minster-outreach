@@ -15,6 +15,7 @@ import re
 import pandas as pd
 
 from modules.initiative import store as S
+from modules.initiative import classify as K
 
 # Arabic country names used in the daily sheets that differ from the Countries sheet.
 _AR_ALIASES = {
@@ -37,6 +38,8 @@ def detect(sheet_names) -> list:
         kinds.append("daily")
     if "قائمة المجالس" in names:
         kinds.append("councils")
+    if "الماستر" in names:
+        kinds.append("master_v2")
     return kinds
 
 
@@ -49,8 +52,11 @@ def ingest(dfs: dict, raw_bytes: bytes) -> dict:
         report.update(_load_master(dfs, xl))
     if "councils" in kinds:
         report.update(_load_council_list(dfs, xl))
+    if "master_v2" in kinds:
+        report.update(_load_master_v2(dfs, xl))
     if "daily" in kinds:
         report.update(_load_daily(dfs, xl))
+    report["classified"] = classify_missing(dfs)
     return report
 
 
@@ -114,6 +120,9 @@ def _upsert(dfs: dict, table: str, rows: list, key_cols: list, keep_cols: list, 
                 if v is None or c not in df.columns:
                     continue
                 cur = S.clean(df.at[i, c])
+                if c in ("Entity Type", "Type Source") and "Type Source" in df.columns \
+                        and S.clean(df.at[i, "Type Source"]) == "تم التحقق":
+                    continue   # a classification the team confirmed in the app stays
                 if c in keep_cols and cur not in (None, "", "لم يبدأ", "لا", "لم يُحدَّد"):
                     continue
                 df.at[i, c] = v
@@ -302,3 +311,120 @@ def _load_council_list(dfs: dict, xl) -> dict:
         })
     a, u = _upsert(dfs, S.COUNCILS, rows, ["Council"], keep_cols=["Secretary", "Secretary Contact", "Notes", "Country"])
     return {"councils": a + u}
+
+
+# ── 4. Consolidated Master Tracker (sheet «الماستر») ─────────────────────────
+_STAKE_ROLES = {"جهة حكومية", "جهة داعمة", "مضاعف", "نقطة اتصال"}
+_PRI = {"أ": "A", "ب": "B", "ج": "C"}
+
+
+def _load_master_v2(dfs: dict, xl) -> dict:
+    """The merged tracker. Adds and updates; never removes. Values typed in the app win
+    for follow-up fields; classification fields come from the file unless marked «تم التحقق» in the app."""
+    m = _table(xl, "الماستر", "المعرف")
+    targets, others = [], []
+    g = lambda r, c: S.clean(r.get(c))
+    for _, r in m.iterrows():
+        country, entity = g(r, "Country"), g(r, "الجهة")
+        if not country or not entity:
+            continue
+        role = g(r, "الدور") or "مستهدف"
+        common = {"Country": country, "Entity": entity, "Master ID": g(r, "المعرف"),
+                  "In List": g(r, "ضمن القائمة (118)؟"), "Entity Type": g(r, "نوع الجهة")}
+        if role in _STAKE_ROLES:
+            others.append({**common, "Representative": g(r, "جهة الاتصال") or "—", "Title": g(r, "المنصب"),
+                           "Type": role, "Email": g(r, "البريد"), "Mobile": g(r, "الجوال"), "Note": g(r, "ملاحظات")})
+            continue
+        targets.append({
+            **common, "Role": role, "Type Source": g(r, "مصدر التصنيف"),
+            "Priority": _PRI.get(g(r, "الأولوية") or "", g(r, "الأولوية")), "Quick Win": g(r, "فوز سريع"),
+            "Status": g(r, "الحالة"), "Contacted": g(r, "تم التواصل؟"), "Prior Meeting": g(r, "علاقة أو اجتماع سابق"),
+            "Available for Meeting": g(r, "متاح للاجتماع"), "Opportunity": g(r, "الفرصة المعروضة") or g(r, "الفرصة أو التحدي"),
+            "Opportunity Source": g(r, "مصدر الفرصة"), "Opportunity Owner": g(r, "مالك الفرصة"),
+            "Interested": g(r, "مهتم بالفرصة؟"), "Premium Residency": g(r, "مهتم بالإقامة المميزة؟"),
+            "Regional HQ": g(r, "نقل المقر الإقليمي؟"), "Next Step": g(r, "الخطوة القادمة"),
+            "Next Step Date": g(r, "موعد الخطوة"), "RM": g(r, "مدير العلاقة"), "Contact Name": g(r, "جهة الاتصال"),
+            "Title": g(r, "المنصب"), "Mobile": g(r, "الجوال"), "Email": g(r, "البريد"),
+            "Other Contacts": g(r, "جهات اتصال أخرى"), "Sector": g(r, "القطاع"),
+            "Saudi Priority Sector": g(r, "القطاع السعودي ذو الأولوية"),
+            "Saudi Link": g(r, "الشريك السعودي أو نقطة الدخول"), "KSA Presence": g(r, "الحضور في المملكة"),
+            "Indicative Ticket": g(r, "حجم الاستثمار التقديري"), "Notes": g(r, "ملاحظات"),
+            "Source File": g(r, "الملف المصدر"), "Last Updated": g(r, "آخر تحديث") or S.today(),
+        })
+    keep = _KEEP_TARGET + ["Priority"]
+    a, u = _upsert(dfs, S.TARGETS, targets, ["Country", "Entity"], keep, "Target ID", "TG")
+    out = {"targets_added": a, "targets_updated": u}
+    a, u = _upsert(dfs, S.STAKEHOLDERS, others, ["Country", "Entity", "Representative"], keep_cols=["Note"])
+    out["stakeholders"] = a + u
+    return out
+
+
+# ── classification of everything already in the system ───────────────────────
+def _countries_en(dfs: dict) -> set:
+    return {S.clean(c) for c in S.get(dfs, S.COUNTRIES)["Country"] if S.clean(c)}
+
+
+def classify_missing(dfs: dict) -> int:
+    """Fill «ضمن/خارج القائمة» and «نوع الجهة» where they are empty. Never overwrites a value."""
+    inside = _countries_en(dfs)
+    n = 0
+    for table in (S.TARGETS, S.STAKEHOLDERS):
+        df = S.get(dfs, table)
+        for i, r in df.iterrows():
+            if inside and not S.clean(r.get("In List")):
+                df.at[i, "In List"] = K.in_list(S.clean(r.get("Country")), inside); n += 1
+            if not S.clean(r.get("Entity Type")) and S.clean(r.get("Entity")):
+                hint = "جهة حكومية" if S.clean(r.get("Type")) == "جهة حكومية" else ""
+                typ, src = K.classify(S.clean(r["Entity"]), cls=S.clean(r.get("Classification")) or "", hint=hint)
+                df.at[i, "Entity Type"] = typ
+                if "Type Source" in df.columns and not S.clean(r.get("Type Source")):
+                    df.at[i, "Type Source"] = src
+                n += 1
+        S.put(dfs, table, df)
+    return n
+
+
+def crm_investors(dfs: dict) -> pd.DataFrame:
+    """The CRM's own Investor Master, read only, with country placement and entity type worked out."""
+    inv = dfs.get("Investor Master")
+    if inv is None or inv.empty:
+        return pd.DataFrame()
+    cmap = _country_map(dfs)
+    inside = _countries_en(dfs)
+    tg = S.get(dfs, S.TARGETS)
+    linked = {(S.norm(c), S.norm(e)) for c, e in zip(tg["Country"], tg["Entity"])}
+    rows = []
+    for _, r in inv.iterrows():
+        name = S.clean(r.get("Company Name"))
+        if not name:
+            continue
+        en = _to_en(r.get("Country"), cmap) or ""
+        typ, src = K.classify(name)
+        rows.append({"Investor ID": S.clean(r.get("Investor ID")), "Company Name": name, "Country": en,
+                     "In List": K.in_list(en, inside) if inside else "", "Entity Type": typ, "Type Source": src,
+                     "Sector": S.clean(r.get("Sector")), "RM": S.clean(r.get("Relationship Manager")),
+                     "Journey Stage": S.clean(r.get("Journey Stage")),
+                     "In Initiative": "نعم" if (S.norm(en), S.norm(name)) in linked else "لا"})
+    return pd.DataFrame(rows)
+
+
+def add_crm_investors(dfs: dict, ids: list) -> int:
+    """Copy chosen CRM investors into the initiative targets (the Investor Master is not changed)."""
+    v = crm_investors(dfs)
+    v = v[v["Investor ID"].isin(ids)]
+    inv = dfs["Investor Master"].set_index("Investor ID", drop=False)
+    rows = []
+    for _, r in v.iterrows():
+        src = inv.loc[r["Investor ID"]]
+        if isinstance(src, pd.DataFrame):
+            src = src.iloc[0]
+        rows.append({"Country": r["Country"], "Entity": r["Company Name"], "In List": r["In List"],
+                     "Entity Type": r["Entity Type"], "Type Source": r["Type Source"], "Role": "مستهدف",
+                     "Sector": r["Sector"], "RM": r["RM"], "Prior Meeting": "مستثمر قائم في النظام",
+                     "Contact Name": S.clean(src.get("Key Contact Name")) or S.clean(src.get("Company Rep")),
+                     "Title": S.clean(src.get("Key Contact Title")) or S.clean(src.get("Rep Position")),
+                     "Email": S.clean(src.get("Rep Email")), "Mobile": S.clean(src.get("Rep Phone")),
+                     "Status": "لم يبدأ", "Source File": "CRM · Investor Master " + r["Investor ID"],
+                     "Last Updated": S.today()})
+    a, _ = _upsert(dfs, S.TARGETS, rows, ["Country", "Entity"], _KEEP_TARGET + ["Priority"], "Target ID", "TG")
+    return a

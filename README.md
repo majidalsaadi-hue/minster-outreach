@@ -242,3 +242,8 @@ kept when the Master Target Tracker is loaded again.
 
 The initiative tables are saved with the rest of the CRM data (`~/.misa_crm/crm_data.xlsx`,
 sheets starting with `GI `).
+
+### Consolidated Master Tracker and classification
+- Uploading the consolidated **Master Tracker** (sheet «الماستر») adds and updates targets and government/support entities. Nothing already in the system is removed, and follow-up fields typed in the app are kept.
+- Every target and entity gets **ضمن/خارج القائمة** (inside or outside the 118-country list) and **نوع الجهة**: شركة، شركة عائلية، صندوق سيادي، صندوق خاص، مكتب عائلي، بنك، جهة تمويل تنموية، جهة حكومية، غرفة أو مجلس أو جمعية. The type is worked out by rules (`modules/initiative/classify.py`). The type source says which ones need checking, and a type set to «تم التحقق» is never overwritten by a later upload.
+- The **🏢 CRM investors** tab places the investors already in the CRM's Investor Master inside or outside the list, types them, and adds the chosen ones to the initiative targets. The Investor Master itself is not changed.

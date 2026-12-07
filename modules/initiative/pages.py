@@ -9,6 +9,7 @@ import streamlit as st
 
 from modules.initiative import store as S
 from modules.initiative import reports as R
+from modules.initiative import loader as LD
 from modules.persistence import save_session
 
 MET = R.MET
@@ -73,6 +74,7 @@ def render(dfs: dict, lang: str):
         _L(lang, "✈️ الرحلات واللقاءات", "✈️ Trips"),
         _L(lang, "🤝 الاجتماعات", "🤝 Meetings"),
         _L(lang, "📄 التقارير والعروض", "📄 Reports"),
+        _L(lang, "🏢 مستثمرو النظام", "🏢 CRM investors"),
     ])
     with tabs[0]:
         _countries_tab(dfs, lang)
@@ -84,9 +86,55 @@ def render(dfs: dict, lang: str):
         _meetings_tab(dfs, lang)
     with tabs[4]:
         _reports_tab(dfs, lang)
+    with tabs[5]:
+        _crm_tab(dfs, lang)
 
 
 # ── 1. countries & phases ────────────────────────────────────────────────────
+def _crm_tab(dfs, lang):
+    v = LD.crm_investors(dfs)
+    if v.empty:
+        st.info(_L(lang, "لا توجد بيانات مستثمرين في النظام بعد. ارفع ملف الـ CRM أولاً.",
+                   "No CRM investors yet. Upload the CRM workbook first."))
+        return
+    st.caption(_L(lang, "المستثمرون المسجلون سابقاً في النظام، موزعون على الدول (ضمن أو خارج قائمة الـ 118) ومصنفون حسب نوع الجهة. "
+                        "التصنيف آلي، وتعديله يتم بعد إضافتهم للمبادرة. لا يتغير سجل المستثمر الأصلي.",
+                  "Investors already in the CRM, placed inside or outside the 118 list and typed. The original record is not changed."))
+    m = st.columns(4)
+    m[0].metric(_L(lang, "مستثمرو النظام", "CRM investors"), len(v))
+    m[1].metric(_L(lang, "ضمن القائمة", "In the list"), int((v["In List"] == "ضمن القائمة").sum()))
+    m[2].metric(_L(lang, "خارج القائمة", "Outside"), int((v["In List"] == "خارج القائمة").sum()))
+    m[3].metric(_L(lang, "مضافون للمبادرة", "In the initiative"), int((v["In Initiative"] == "نعم").sum()))
+    f = st.columns(3)
+    il = f[0].multiselect(_L(lang, "ضمن القائمة (118)", "In the 118 list"), S.IN_LIST, key="gi_crm_il")
+    et = f[1].multiselect(_L(lang, "نوع الجهة", "Entity type"), _opts(v["Entity Type"], S.ENTITY_TYPES), key="gi_crm_et")
+    co = f[2].multiselect(_L(lang, "الدولة", "Country"), sorted(v["Country"].dropna().unique()), key="gi_crm_co")
+    if il:
+        v = v[v["In List"].isin(il)]
+    if et:
+        v = v[v["Entity Type"].isin(et)]
+    if co:
+        v = v[v["Country"].isin(co)]
+    st.dataframe(v, hide_index=True, use_container_width=True, height=380)
+    st.markdown(_L(lang, "**حسب الدولة**", "**By country**"))
+    st.dataframe(v.groupby(["Country", "In List"]).size().reset_index(name="#").sort_values("#", ascending=False),
+                 hide_index=True, use_container_width=True)
+    todo = v[v["In Initiative"] == "لا"]
+    pick = st.multiselect(_L(lang, "أضف إلى مستهدفي المبادرة", "Add to the initiative targets"),
+                          todo["Investor ID"].tolist(),
+                          format_func=lambda i: f'{i} · {todo.set_index("Investor ID").at[i, "Company Name"]}',
+                          key="gi_crm_pick")
+    c = st.columns(2)
+    if c[0].button(_L(lang, "إضافة المختارين", "Add selected"), key="gi_crm_add", disabled=not pick):
+        n = LD.add_crm_investors(dfs, pick); _save(dfs)
+        st.success(_L(lang, f"أضيف {n} مستثمر للمبادرة", f"{n} added")); st.rerun()
+    inside_ids = todo[todo["In List"] == "ضمن القائمة"]["Investor ID"].tolist()
+    if c[1].button(_L(lang, f"إضافة كل من هم ضمن القائمة ({len(inside_ids)})", f"Add all inside the list ({len(inside_ids)})"),
+                   key="gi_crm_addall", disabled=not inside_ids):
+        n = LD.add_crm_investors(dfs, inside_ids); _save(dfs)
+        st.success(_L(lang, f"أضيف {n} مستثمر للمبادرة", f"{n} added")); st.rerun()
+
+
 def _kpis(tg, en, lang):
     k = st.columns(6)
     k[0].metric(_L(lang, "المستهدفون", "Targets"), len(tg))
@@ -179,7 +227,7 @@ def _country_profile(dfs, country, lang):
 
 
 # ── 2. targets & follow-up ───────────────────────────────────────────────────
-_EDIT_COLS = ["Target ID", "Country", "Entity", "Priority", "Status", "Contacted", "Available for Meeting", "Stage",
+_EDIT_COLS = ["Target ID", "Country", "Entity", "In List", "Entity Type", "Type Source", "Priority", "Status", "Contacted", "Available for Meeting", "Stage",
               "Opportunity", "Opportunity Source", "Interested", "Next Step", "Next Step Date", "RM",
               "Contact Name", "Title", "Mobile", "Email", "Notes"]
 
@@ -189,6 +237,10 @@ def _targets_tab(dfs, lang):
     phase = _phase_of(dfs)
     tg["_phase"] = tg["Country"].map(phase)
 
+    g = st.columns(3)
+    il = g[0].multiselect(_L(lang, "ضمن القائمة (118)", "In the 118 list"), S.IN_LIST, key="gi_t_il")
+    et = g[1].multiselect(_L(lang, "نوع الجهة", "Entity type"), _opts(tg["Entity Type"], S.ENTITY_TYPES), key="gi_t_et")
+    vf = g[2].checkbox(_L(lang, "تصنيف يحتاج تحقق فقط", "Only types to verify"), key="gi_t_vf")
     f = st.columns(5)
     ph = f[0].multiselect(_L(lang, "المرحلة", "Phase"), sorted(tg["_phase"].dropna().unique()), key="gi_t_ph")
     co = f[1].multiselect(_L(lang, "الدولة", "Country"), sorted(tg["Country"].dropna().unique()), key="gi_t_co")
@@ -196,6 +248,12 @@ def _targets_tab(dfs, lang):
     stt = f[3].multiselect(_L(lang, "الحالة", "Status"), _opts(tg["Status"], S.STATUSES), key="gi_k2")
     q = f[4].text_input(_L(lang, "بحث", "Search"), key="gi_k3")
     v = tg
+    if il:
+        v = v[v["In List"].isin(il)]
+    if et:
+        v = v[v["Entity Type"].isin(et)]
+    if vf:
+        v = v[v["Type Source"].astype(str).str.contains("يحتاج تحقق", na=False)]
     if ph:
         v = v[v["_phase"].isin(ph)]
     if co:
@@ -221,6 +279,9 @@ def _targets_tab(dfs, lang):
         key="gi_targets_editor", hide_index=True, use_container_width=True, height=480,
         disabled=["Target ID", "Country", "Entity"],
         column_config={
+            "In List": st.column_config.SelectboxColumn(options=S.IN_LIST),
+            "Entity Type": st.column_config.SelectboxColumn(options=_opts(tg["Entity Type"], S.ENTITY_TYPES)),
+            "Type Source": st.column_config.SelectboxColumn(options=_opts(tg["Type Source"], S.TYPE_SOURCES)),
             "Priority": st.column_config.SelectboxColumn(options=_opts(tg["Priority"], S.PRIORITIES)),
             "Status": st.column_config.SelectboxColumn(options=_opts(tg["Status"], S.STATUSES)),
             "Contacted": st.column_config.SelectboxColumn(options=_opts(tg["Contacted"], S.YES_NO)),

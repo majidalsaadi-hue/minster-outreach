@@ -31,9 +31,13 @@ COLUMNS = {
         "Interested", "Next Step", "Next Step Date", "RM", "Contact Name", "Title",
         "Mobile", "Email", "Sector", "Saudi Priority Sector", "Saudi Link",
         "Wave", "Compliance", "Last Updated", "Notes",
+        # added with the consolidated Master Tracker
+        "Master ID", "In List", "Entity Type", "Type Source", "Role", "Quick Win", "Other Contacts",
+        "KSA Presence", "Indicative Ticket", "Premium Residency", "Regional HQ", "Source File",
     ],
     STAKEHOLDERS: [
         "Country", "Entity", "Representative", "Title", "Type", "Email", "Mobile", "Note",
+        "Master ID", "In List", "Entity Type",
     ],
     COUNCILS: [
         "Council", "Country", "Saudi Chair", "Chair Contact", "Counterpart",
@@ -75,6 +79,10 @@ INTEREST = ["نعم", "ربما", "لا", "لم يُحدَّد"]
 OPP_SOURCES = ["القطاعات ذات الأولوية", "التوطين", "الشراكة مع القطاع الخاص", "الأصول القائمة",
                "صندوق الاستثمارات العامة", "المشترون", "أخرى"]
 PRIORITIES = ["A", "B", "C"]
+IN_LIST = ["ضمن القائمة", "خارج القائمة"]
+ENTITY_TYPES = ["شركة", "شركة عائلية", "صندوق سيادي", "صندوق خاص", "مكتب عائلي", "بنك", "جهة تمويل تنموية",
+                "جهة حكومية", "غرفة أو مجلس أو جمعية", "أخرى"]
+TYPE_SOURCES = ["من المصدر", "آلي", "آلي – يحتاج تحقق", "افتراضي – يحتاج تحقق", "تم التحقق"]
 TRIP_STATUSES = ["مخطط", "قيد التحضير", "مؤكد", "جارٍ", "منتهٍ", "مؤجل"]
 
 # Who the meeting was with: the five kinds the initiative tracks.
