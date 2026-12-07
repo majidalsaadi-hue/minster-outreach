@@ -162,3 +162,82 @@ def late_counts(dfs: dict) -> dict:
         if is_late(r):
             out[r["Target ID"]] = out.get(r["Target ID"], 0) + 1
     return out
+
+
+# ── investor journey ─────────────────────────────────────────────────────────
+_STATUS_STAGE = {"مهتم": 1, "اجتماع مؤكد": 1, "تم الاجتماع": 1, "متابعة": 1, "صفقة": 6}
+
+
+def migrate(dfs: dict) -> None:
+    """Move stage names saved before the journey was adopted onto the journey."""
+    lk = S.get(dfs, S.LINKS)
+    changed = False
+    for i in lk.index:
+        old = S.clean(lk.at[i, "Stage"])
+        if old in S.OLD_STAGE:
+            if old == "لم تناسبه" and not S.clean(lk.at[i, "Fit"]):
+                lk.at[i, "Fit"] = "لم تناسبه"
+            lk.at[i, "Stage"] = S.OLD_STAGE[old]
+            changed = True
+    if changed:
+        S.put(dfs, S.LINKS, lk)
+
+
+def journey(dfs: dict) -> dict:
+    """Entity key → journey stage index (0-6), or -1 when the investor has not been introduced yet.
+    The furthest of: the stage set on the card, the stages of its opportunity links, and what its status implies."""
+    out = {}
+    for _, r in S.get(dfs, S.TARGETS).iterrows():
+        k, i = r["Target ID"], -1
+        js = S.clean(r.get("Journey Stage"))
+        if js in S.JOURNEY:
+            i = S.JOURNEY.index(js)
+        if S.clean(r.get("Contacted")) == "نعم":
+            i = max(i, 0)
+        i = max(i, _STATUS_STAGE.get(S.clean(r.get("Status")) or "", -1))
+        out[k] = i
+    for _, l in S.get(dfs, S.LINKS).iterrows():
+        st_ = S.clean(l["Stage"])
+        if st_ in S.JOURNEY:
+            out[l["Entity Key"]] = max(out.get(l["Entity Key"], -1), S.JOURNEY.index(st_))
+    return out
+
+
+def funnel(stages: list) -> list:
+    """How many reached each journey stage (cumulative), from a list of stage indexes."""
+    return [sum(1 for s in stages if s >= i) for i in range(len(S.JOURNEY))]
+
+
+INVESTOR_GROUPS = {"company", "investor", "family"}
+
+
+def summary(dfs: dict, countries=None) -> dict:
+    """The numbers every report uses, for all countries or a list of them."""
+    f = frame(dfs)
+    if countries:
+        f = f[f["Country"].isin(countries)]
+    inv = f[f["Group"].isin(INVESTOR_GROUPS) & (f["Table"] == S.TARGETS)]
+    j = journey(dfs)
+    stages = [j.get(k, -1) for k in inv["Key"]]
+    lk = S.get(dfs, S.LINKS)
+    lk = lk[lk["Entity Key"].isin(f["Key"])]
+    matched = inv["Key"].isin(lk["Entity Key"]).sum()
+    tg = S.get(dfs, S.TARGETS).set_index("Target ID")
+    chal = sum(1 for k in inv["Key"] if k in tg.index and S.clean(tg.at[k, "Challenges"]))
+    en = S.get(dfs, S.ENGAGEMENTS)
+    if countries:
+        en = en[en["Country"].isin(countries)]
+    tk = S.get(dfs, S.TASKS)
+    if countries:
+        tk = tk[tk["Country"].isin(countries)]
+    late = sum(_late(d, s) for d, s in zip(tk["Due Date"], tk["Status"]))
+    return {
+        "countries": int(f["Country"].nunique()), "entities": int(len(f)), "investors": int(len(inv)),
+        "financiers": int((f["Group"] == "financier").sum()), "government": int((f["Group"] == "gov").sum()),
+        "councils": int((f["Group"] == "council").sum()),
+        "opportunities": int(lk["Opportunity ID"].nunique()), "links": int(len(lk)),
+        "matched": int(matched), "matchmaking": (matched / len(inv) * 100) if len(inv) else 0.0,
+        "funnel": funnel(stages), "challenges": int(chal), "meetings": int(len(en)),
+        "tasks_open": int((tk["Status"] != "مكتملة").sum()), "tasks_late": int(late),
+        "priority_a": int((inv["Priority"] == "A").sum()),
+    }

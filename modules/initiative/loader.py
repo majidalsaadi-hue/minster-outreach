@@ -231,7 +231,7 @@ def _load_master(dfs: dict, xl) -> dict:
 def _load_daily(dfs: dict, xl) -> dict:
     out = {}
     cmap = _country_map(dfs)
-    d = xl.parse("المتابعة اليومية")
+    d = _table(xl, "المتابعة اليومية", "الجهة")
     avail = _col(d, "متاح للاجتماع")
     pri = {"أ": "A", "ب": "B", "ج": "C"}
     rows = []
@@ -252,6 +252,10 @@ def _load_daily(dfs: dict, xl) -> dict:
             "Title": S.clean(r.get("المنصب")), "Mobile": S.clean(r.get("الجوال")), "Email": S.clean(r.get("البريد")),
             "Sector": S.clean(r.get("القطاع")), "Last Updated": S.clean(r.get("آخر تحديث")) or S.today(),
             "Notes": S.clean(r.get("ملاحظات")),
+            "Entity Type": S.clean(r.get("نوع الجهة")),
+            "Journey Stage": (lambda v: v if v in S.JOURNEY else None)(S.clean(r.get("مرحلة رحلة المستثمر"))),
+            "Residency Status": (lambda v: v if v in S.RESIDENCY else None)(S.clean(r.get("مهتم بالإقامة المميزة؟"))),
+            "Challenges": S.clean(r.get("التحدي أو الفرصة")),
         })
     # The daily sheet is where the team updates status, so its values win over older ones.
     a, u = _upsert(dfs, S.TARGETS, rows, ["Country", "Entity"], keep_cols=[], id_col="Target ID", id_prefix="TG")
@@ -259,7 +263,7 @@ def _load_daily(dfs: dict, xl) -> dict:
     main_country = pd.Series([r["Country"] for r in rows]).mode().iloc[0] if rows else None
 
     if "مجالس الأعمال" in xl.sheet_names:
-        c = xl.parse("مجالس الأعمال")
+        c = _table(xl, "مجالس الأعمال", "مجلس الأعمال")
         crow = []
         for _, r in c.iterrows():
             name = S.clean(r.get("مجلس الأعمال"))
@@ -277,7 +281,7 @@ def _load_daily(dfs: dict, xl) -> dict:
 
     for sheet in xl.sheet_names:
         if sheet in ("الجهات الحكومية والداعمة", "المضاعفون والجهات"):
-            g = xl.parse(sheet)
+            g = _table(xl, sheet, "الجهة")
             srow = []
             for _, r in g.iterrows():
                 ent = S.clean(r.get("الجهة"))
@@ -331,7 +335,7 @@ def _load_master_v2(dfs: dict, xl) -> dict:
         role = g(r, "الدور") or "مستهدف"
         common = {"Country": country, "Entity": entity, "Master ID": g(r, "المعرف"),
                   "In List": g(r, "ضمن القائمة (118)؟"), "Entity Type": g(r, "نوع الجهة")}
-        if role in _STAKE_ROLES:
+        if role in _STAKE_ROLES or str(g(r, "المعرف") or "").startswith("SH-") or role not in ("مستهدف", "دعم تمويلي", None, ""):
             others.append({**common, "Representative": g(r, "جهة الاتصال") or "—", "Title": g(r, "المنصب"),
                            "Type": role, "Email": g(r, "البريد"), "Mobile": g(r, "الجوال"), "Note": g(r, "ملاحظات")})
             continue
@@ -350,6 +354,8 @@ def _load_master_v2(dfs: dict, xl) -> dict:
             "Saudi Link": g(r, "الشريك السعودي أو نقطة الدخول"), "KSA Presence": g(r, "الحضور في المملكة"),
             "Indicative Ticket": g(r, "حجم الاستثمار التقديري"), "Notes": g(r, "ملاحظات"),
             "Source File": g(r, "الملف المصدر"), "Last Updated": g(r, "آخر تحديث") or S.today(),
+            "Journey Stage": (lambda v: v if v in S.JOURNEY else None)(g(r, "مرحلة رحلة المستثمر")),
+            "Challenges": g(r, "التحديات"), "Residency Status": g(r, "الإقامة المميزة"),
         })
     keep = _KEEP_TARGET + ["Priority"]
     a, u = _upsert(dfs, S.TARGETS, targets, ["Country", "Entity"], keep, "Target ID", "TG")
