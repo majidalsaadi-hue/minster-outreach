@@ -261,3 +261,13 @@ sheets starting with `GI `).
 - **🤝 Meetings and tasks:** upload a meeting document in any format to get minutes on the approved «وقائع» template (`templates/waqai_template.docx`). Approving the minutes logs the meeting on the entity card, turns the actions into tasks and keeps a permanent copy. The task tracker shows open and overdue tasks across all entities.
 - **⚙️ Settings:** the Claude API key. It is read from the key typed in the app, from `ANTHROPIC_API_KEY`, or from `~/.misa_crm/settings.json`. Uploaded and generated files are kept in `~/.misa_crm/files/`.
 
+### Investor journey, decks and exports
+- **Investor journey (رحلة المستثمر)** is used on every card, link and report: تعريف المستثمر ← معرفة الاهتمام ← عرض الفرصة ← الاهتمام بالفرصة ← توقيع مذكرة حسن النوايا وإبداء الرغبات ← الحوافز ← إغلاق الفرصة. «يوجد تحديات» is a flag shown alongside the stage, not a stage of its own. Stages saved under the earlier names are moved onto the journey automatically.
+- **📊 Decks (PowerPoint, editable):**
+  - *Minister update:* overview indicators and the journey funnel, then one slide per country, then one per investor.
+  - *External, by country:* built on the saved external base deck, with the country slides regenerated (summary, opportunities and maturity, next steps and asks, priority companies). Files about the country can be uploaded, and Claude writes the content from them.
+  - *Internal:* the saved internal deck with the latest status slides added.
+- **Exports:** the Master Tracker and the daily tracker for any country, built from the system data in the approved layout. Both can be uploaded again after editing.
+- **Add entities from any file** (business card, list, company deck, image) on the entity cards tab.
+- Base decks are kept on the user's computer (`~/.misa_crm/files/templates`), never in the repository.
+

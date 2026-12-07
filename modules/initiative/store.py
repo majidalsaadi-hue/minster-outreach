@@ -39,7 +39,7 @@ COLUMNS = {
         "Master ID", "In List", "Entity Type", "Type Source", "Role", "Quick Win", "Other Contacts",
         "KSA Presence", "Indicative Ticket", "Premium Residency", "Regional HQ", "Source File",
         # entity card
-        "Challenges", "Residency Status", "Residency Notes", "Profile",
+        "Challenges", "Residency Status", "Residency Notes", "Profile", "Journey Stage",
     ],
     STAKEHOLDERS: [
         "Country", "Entity", "Representative", "Title", "Type", "Email", "Mobile", "Note",
@@ -109,7 +109,14 @@ ENTITY_TYPES = ["شركة", "شركة عائلية", "صندوق سيادي", "�
                 "جهة حكومية", "غرفة أو مجلس أو جمعية", "أخرى"]
 TYPE_SOURCES = ["من المصدر", "آلي", "آلي – يحتاج تحقق", "افتراضي – يحتاج تحقق", "تم التحقق"]
 RESIDENCY = ["لم يُطرح", "يرغب بها", "في مرحلة الإصدار", "صدرت", "لا يرغب بها"]
-CLOSE_STAGES = ["عُرضت", "أبدى اهتماماً", "زيارة أو دراسة", "عرض أو شروط مبدئية", "اتفاقية أو مذكرة", "إغلاق", "لم تناسبه"]
+# The investor journey (رحلة المستثمر), used on cards, opportunity links and every report.
+JOURNEY = ["تعريف المستثمر", "معرفة الاهتمام", "عرض الفرصة", "الاهتمام بالفرصة",
+           "توقيع مذكرة حسن النوايا وإبداء الرغبات", "الحوافز", "إغلاق الفرصة"]
+CLOSE_STAGES = JOURNEY          # kept as an alias for older code
+# earlier stage names → journey stages (data saved before the journey was adopted)
+OLD_STAGE = {"عُرضت": "عرض الفرصة", "أبدى اهتماماً": "الاهتمام بالفرصة", "زيارة أو دراسة": "الاهتمام بالفرصة",
+             "عرض أو شروط مبدئية": "الحوافز", "اتفاقية أو مذكرة": "توقيع مذكرة حسن النوايا وإبداء الرغبات",
+             "إغلاق": "إغلاق الفرصة", "لم تناسبه": "عرض الفرصة"}
 FIT = ["لم تُعرض بعد", "قيد الدراسة", "ناسبته", "لم تناسبه"]
 LINK_ROLES = ["مستثمر", "ممول", "شريك"]
 OPP_TYPES = ["مشروع جديد", "استحواذ أو شراكة", "شراكة مع القطاع العام (PPP)", "توطين", "أصل قائم (Brownfield)",

@@ -15,6 +15,7 @@ from modules.initiative import opps as OPPS
 from modules.initiative import minutes as MINUTES
 from modules.initiative import ai as AI
 from modules.initiative import entities as E
+from modules.initiative import decks_ui as DU
 from modules.persistence import save_session
 
 MET = R.MET
@@ -73,6 +74,7 @@ def render(dfs: dict, lang: str):
             "workbooks (downloaded as Excel) and the business councils list. Each upload merges into what is here."))
         return
 
+    E.migrate(dfs)
     tabs = st.tabs([
         _L(lang, "🗂️ بطاقات الجهات", "🗂️ Entity cards"),
         _L(lang, "💼 الفرص", "💼 Opportunities"),
@@ -80,7 +82,7 @@ def render(dfs: dict, lang: str):
         _L(lang, "🗺️ الدول والمراحل", "🗺️ Countries & phases"),
         _L(lang, "🎯 جدول المستهدفين", "🎯 Targets table"),
         _L(lang, "✈️ الرحلات", "✈️ Trips"),
-        _L(lang, "📄 التقارير", "📄 Reports"),
+        _L(lang, "📊 العروض والتقارير", "📊 Decks & reports"),
         _L(lang, "🏢 مستثمرو النظام", "🏢 CRM investors"),
         _L(lang, "⚙️ الإعدادات", "⚙️ Settings"),
     ])
@@ -101,11 +103,15 @@ def render(dfs: dict, lang: str):
     with tabs[5]:
         _trips_tab(dfs, lang)
     with tabs[6]:
+        DU.render_decks(dfs, lang)
+        st.markdown("---")
         _reports_tab(dfs, lang)
     with tabs[7]:
         _crm_tab(dfs, lang)
     with tabs[8]:
         _settings_tab(lang)
+        st.markdown("---")
+        DU.render_bases(lang)
 
 
 def _tasks_tracker(dfs, lang):

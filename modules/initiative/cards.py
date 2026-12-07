@@ -35,7 +35,7 @@ def _go(**kw):
 
 
 AR_COLS = {"Link ID": "الرقم", "Title": "الفرصة", "City": "المدينة", "Value (USD m)": "القيمة (مليون دولار)",
-           "Role": "الدور", "Stage": "مرحلة الإغلاق", "Presented On": "تاريخ العرض", "Fit": "مناسبة له؟",
+           "Role": "الدور", "Stage": "مرحلة الرحلة", "Presented On": "تاريخ العرض", "Fit": "مناسبة له؟",
            "Financing Amount (USD m)": "مبلغ التمويل (مليون دولار)", "Financing Share %": "النسبة المطلوبة %",
            "Notes": "ملاحظات", "Task ID": "الرقم", "Task": "المهمة", "Owner": "المسؤول", "Priority": "الأولوية",
            "Due Date": "الموعد", "Status": "الحالة", "Entity": "الجهة", "Country": "الدولة", "Engagement ID": "الاجتماع"}
@@ -77,6 +77,9 @@ def render(dfs: dict, lang: str):
     car = _country_ar(dfs)
     n = _nav()
     _breadcrumb(dfs, n, car, lang)
+    if not n["key"]:
+        from modules.initiative import decks_ui as DU
+        DU.render_add_entities(dfs, lang, n["country"])
     if n["key"]:
         _card(dfs, n["key"], car, lang)
     elif n["country"] and n["group"] and (n["sector"] or n["group"] not in E.PRIVATE):
@@ -93,6 +96,10 @@ def _breadcrumb(dfs, n, car, lang):
     parts = [("🌍 " + _L(lang, "الدول", "Countries"), dict(country=None, group=None, sector=None, key=None))]
     if n["country"]:
         parts.append((car.get(n["country"], n["country"]), dict(group=None, sector=None, key=None)))
+        for k in ("gi_cty_daily_out", "gi_cty_deck_out"):
+            if st.session_state.get("gi_cty_for") != n["country"]:
+                st.session_state[k] = None
+        st.session_state["gi_cty_for"] = n["country"]
     if n["group"]:
         g = E.GROUP[n["group"]]
         parts.append((f"{g[3]} {_L(lang, g[1], g[2])}", dict(sector=None, key=None)))
@@ -168,6 +175,19 @@ def _country_tiles(dfs, ents, car, lang):
 
 
 def _group_tiles(ents, n, lang):
+    from modules.initiative import reports as R, decks as K
+    dfs = st.session_state.get("dfs") or {}
+    c = st.columns(2)
+    if c[0].button(_L(lang, "📑 ملف المتابعة اليومية للدولة", "📑 Country daily tracker"), key="gi_cty_daily"):
+        st.session_state["gi_cty_daily_out"] = R.daily_bytes(dfs, [n["country"]])
+    if st.session_state.get("gi_cty_daily_out"):
+        c[0].download_button(_L(lang, "⬇️ تنزيل", "⬇️ Download"), data=st.session_state["gi_cty_daily_out"],
+                             file_name=f"المتابعة_اليومية_{n['country']}.xlsx", key="gi_cty_daily_dl")
+    if c[1].button(_L(lang, "📊 العرض الخارجي للدولة (من بيانات النظام)", "📊 Country deck (system data)"), key="gi_cty_deck"):
+        st.session_state["gi_cty_deck_out"] = K.country_external(dfs, n["country"])
+    if st.session_state.get("gi_cty_deck_out"):
+        c[1].download_button(_L(lang, "⬇️ تنزيل", "⬇️ Download"), data=st.session_state["gi_cty_deck_out"],
+                             file_name=f"عرض_{n['country']}.pptx", key="gi_cty_deck_dl")
     e = ents[ents["Country"] == n["country"]]
     items = [(g, e[e["Group"] == g[0]]) for g in E.GROUPS]
     items = [(g, x) for g, x in items if len(x)]
@@ -279,7 +299,15 @@ def _sel(label, options, current, key):
     return st.selectbox(label, [""] + opts, index=([""] + opts).index(cur) if cur in opts else 0, key=key)
 
 
+def _journey_line(dfs, key, r, lang):
+    i = E.journey(dfs).get(key, -1)
+    path = " ← ".join((f"**:green[{s}]**" if n == i else (s if n > i else f":gray[{s}]")) for n, s in enumerate(S.JOURNEY))
+    flag = "  ·  :red[⚠️ يوجد تحديات]" if S.clean(r.get("Challenges")) else ""
+    st.markdown(_L(lang, "**رحلة المستثمر:** ", "**Journey:** ") + (path if i >= 0 else _L(lang, "لم يبدأ بعد · ", "not started · ") + path) + flag)
+
+
 def _private(dfs, table, idx, r, lk, lang):
+    _journey_line(dfs, r["Target ID"], r, lang)
     a, b = st.columns(2)
     with a.container(border=True):
         st.markdown(_L(lang, "**التواصل**", "**Contact**"))
@@ -310,6 +338,9 @@ def _private(dfs, table, idx, r, lk, lang):
             nd = c[1].text_input(_L(lang, "موعدها (YYYY-MM-DD)", "Date (YYYY-MM-DD)"), value=_v(r.get("Next Step Date"), ""))
             hq = c[2].selectbox(_L(lang, "نقل المقر الإقليمي؟", "Regional HQ?"), [""] + S.INTEREST,
                                 index=([""] + S.INTEREST).index(r["Regional HQ"]) if r.get("Regional HQ") in S.INTEREST else 0)
+            jopts = [""] + S.JOURNEY
+            js = st.selectbox(_L(lang, "مرحلة رحلة المستثمر (قبل ربط الفرص)", "Journey stage"), jopts,
+                              index=jopts.index(r["Journey Stage"]) if r.get("Journey Stage") in jopts else 0)
             ch = st.text_area(_L(lang, "التحديات", "Challenges"), value=_v(r.get("Challenges"), ""))
             rn = st.text_input(_L(lang, "ملاحظات الإقامة", "Residency notes"), value=_v(r.get("Residency Notes"), ""))
             c = st.columns(4)
@@ -322,7 +353,7 @@ def _private(dfs, table, idx, r, lk, lang):
                                 index=S.ENTITY_TYPES.index(r["Entity Type"]) if r.get("Entity Type") in S.ENTITY_TYPES else 0)
             sec = c[1].text_input(_L(lang, "القطاع", "Sector"), value=_v(r.get("Sector"), ""))
             if st.form_submit_button(_L(lang, "💾 حفظ", "💾 Save")):
-                _update(dfs, table, idx, {"Status": stt, "Priority": pri, "Residency Status": res, "Next Step": nxt,
+                _update(dfs, table, idx, {"Journey Stage": js, "Status": stt, "Priority": pri, "Residency Status": res, "Next Step": nxt,
                                           "Next Step Date": nd, "Regional HQ": hq, "Challenges": ch, "Residency Notes": rn,
                                           "Contact Name": cn, "Title": ti, "Mobile": mo, "Email": em,
                                           "Entity Type": et, "Type Source": "تم التحقق", "Sector": sec})
@@ -447,8 +478,8 @@ def _opps_block(dfs, key, name, country, group, lk, lang):
         # closing path of each linked opportunity
         for _, x in lk.iterrows():
             stg = S.clean(x["Stage"])
-            path = " ← ".join((f"**{s}**" if s == stg else s) for s in S.CLOSE_STAGES[:-1])
-            st.caption(f"{_v(x['Title'])}: {path}" + ("  · :red[لم تناسبه]" if stg == "لم تناسبه" else ""))
+            path = " ← ".join((f"**{s}**" if s == stg else s) for s in S.JOURNEY)
+            st.caption(f"{_v(x['Title'])}: {path}" + ("  · :red[لم تناسبه]" if S.clean(x["Fit"]) == "لم تناسبه" else ""))
     else:
         st.caption(_L(lang, "لا توجد فرص مرتبطة بعد.", "No linked opportunities yet."))
     if not op.empty:
@@ -464,7 +495,7 @@ def _opps_block(dfs, key, name, country, group, lk, lang):
             st.rerun()
 
 
-def link_opportunity(dfs, opp_id, key, name, country, role="مستثمر", stage="عُرضت"):
+def link_opportunity(dfs, opp_id, key, name, country, role="مستثمر", stage="عرض الفرصة"):
     df = S.get(dfs, S.LINKS)
     if ((df["Opportunity ID"] == opp_id) & (df["Entity Key"] == key)).any():
         return
