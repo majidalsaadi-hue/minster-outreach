@@ -319,7 +319,8 @@ def master_bytes(dfs: dict) -> bytes:
         ops = lk[lk["Entity Key"] == k]["Title"].dropna().tolist()
         open_t = tk[(tk["Entity Key"] == k) & (tk["Status"] != "مكتملة")]["Task"].dropna().tolist()
         rows.append([k, ar.get(r["Country"]) or r["Country"], r["Country"],
-                     S.clean(r.get("In List")) or ("ضمن القائمة" if r["Country"] in inside else "خارج القائمة"),
+                     S.NOT_APPLICABLE if S.clean(r.get("Entity Type")) in S.FINANCIER_TYPES else
+                     (S.clean(r.get("In List")) or ("ضمن القائمة" if r["Country"] in inside else "خارج القائمة")),
                      r["Entity"], S.clean(r.get("Role")) or "مستهدف", S.clean(r.get("Entity Type")), S.clean(r.get("Type Source")),
                      S.clean(r.get("Sector")), _PRI_AR.get(S.clean(r.get("Priority")) or "", S.clean(r.get("Priority"))),
                      S.JOURNEY[st_] if st_ >= 0 else "لم يبدأ", S.clean(r.get("Status")), S.clean(r.get("Contacted")),
@@ -337,7 +338,7 @@ def master_bytes(dfs: dict) -> bytes:
                      "؛ ".join(tk[(tk["Entity Key"] == r["Stakeholder ID"]) & (tk["Status"] != "مكتملة")]["Task"].dropna()),
                      "", S.clean(r.get("Representative")), S.clean(r.get("Title")), S.clean(r.get("Mobile")),
                      S.clean(r.get("Email")), S.clean(r.get("Liaison Officer")), S.clean(r.get("Note")), "", ""])
-    rows.sort(key=lambda x: (x[3] != "ضمن القائمة", str(x[1]), x[5] != "مستهدف", str(x[4]).lower()))
+    rows.sort(key=lambda x: ({"ضمن القائمة": 0, "خارج القائمة": 1}.get(x[3], 2), str(x[1]), x[5] != "مستهدف", str(x[4]).lower()))
     wb = Workbook()
     lists = {"ضمن القائمة (118)؟": S.IN_LIST, "نوع الجهة": S.ENTITY_TYPES, "الأولوية": ["أ", "ب", "ج"],
              "مرحلة رحلة المستثمر": ["لم يبدأ"] + S.JOURNEY, "الحالة": S.STATUSES, "تم التواصل؟": S.YES_NO,
