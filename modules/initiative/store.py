@@ -19,8 +19,16 @@ OPPS         = "GI Opportunities"
 LINKS        = "GI Opportunity Links"
 TASKS        = "GI Tasks"
 RELATIONS    = "GI Relations"
+# weekly follow-up of the initiative and the travel-readiness statement (modules/initiative/followup.py)
+MILESTONES   = "GI Milestones"
+KPIS         = "GI KPIs"
+KPI_VALUES   = "GI KPI Values"
+WEEKLOG      = "GI Weekly Log"
+READY_TRIPS  = "GI Readiness Countries"
+READINESS    = "GI Readiness"
 
-ALL_TABLES = [COUNTRIES, TARGETS, STAKEHOLDERS, COUNCILS, TRIPS, ENGAGEMENTS, OPPS, LINKS, TASKS, RELATIONS]
+ALL_TABLES = [COUNTRIES, TARGETS, STAKEHOLDERS, COUNCILS, TRIPS, ENGAGEMENTS, OPPS, LINKS, TASKS, RELATIONS,
+              MILESTONES, KPIS, KPI_VALUES, WEEKLOG, READY_TRIPS, READINESS]
 
 COLUMNS = {
     COUNTRIES: [
@@ -78,6 +86,18 @@ COLUMNS = {
     ],
     RELATIONS: [
         "Relation ID", "Financier Key", "Financier", "Company Key", "Company", "Relation", "Notes",
+    ],
+    MILESTONES: [
+        "Milestone ID", "Track", "Milestone", "Journey Step", "Owner", "Role", "Status", "Current",
+        "Next Step", "Waiting On", "Due Date", "Last Updated", "Notes",
+    ],
+    KPIS: ["KPI", "Track", "Target"],
+    KPI_VALUES: ["KPI", "Week Start", "Value"],
+    WEEKLOG: ["Week", "Date", "Milestone ID", "Milestone", "Status", "Update", "Next Step"],
+    READY_TRIPS: ["Country", "Travel Date", "Notes"],
+    READINESS: [
+        "Country", "No", "Section", "Item", "Status", "Detail", "Owner", "Lead Days",
+        "Linked Milestone", "Notes",
     ],
 }
 
