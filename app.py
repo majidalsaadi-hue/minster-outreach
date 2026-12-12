@@ -323,6 +323,9 @@ def _handle_upload(uploaded_file):
         if rep.get("councils"):        parts.append(f"{rep['councils']} councils")
         if rep.get("stakeholders"):    parts.append(f"{rep['stakeholders']} government & support entities")
         if rep.get("trips"):           parts.append(f"{rep['trips']} trips")
+        if rep.get("milestones"):      parts.append(f"{rep['milestones']} follow-up milestones")
+        if rep.get("kpis"):            parts.append(f"{rep['kpis']} KPIs")
+        if rep.get("readiness_countries"): parts.append(f"{rep['readiness_countries']} travel-readiness statements")
         st.success("✅ Initiative data loaded: " + " · ".join(parts))
         return
 
