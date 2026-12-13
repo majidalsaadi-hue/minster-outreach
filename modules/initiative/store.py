@@ -26,9 +26,10 @@ KPI_VALUES   = "GI KPI Values"
 WEEKLOG      = "GI Weekly Log"
 READY_TRIPS  = "GI Readiness Countries"
 READINESS    = "GI Readiness"
+STEPS        = "GI Country Steps"
 
 ALL_TABLES = [COUNTRIES, TARGETS, STAKEHOLDERS, COUNCILS, TRIPS, ENGAGEMENTS, OPPS, LINKS, TASKS, RELATIONS,
-              MILESTONES, KPIS, KPI_VALUES, WEEKLOG, READY_TRIPS, READINESS]
+              MILESTONES, KPIS, KPI_VALUES, WEEKLOG, READY_TRIPS, READINESS, STEPS]
 
 COLUMNS = {
     COUNTRIES: [
@@ -83,6 +84,7 @@ COLUMNS = {
     TASKS: [
         "Task ID", "Entity Key", "Entity", "Country", "Task", "Owner", "Priority", "Due Date", "Status",
         "Engagement ID", "Created", "Done On", "Notes",
+        "Follow Type", "Concerned", "Follow Owner", "Last Follow-up", "Follow Result", "Next Step", "Received Count",
     ],
     RELATIONS: [
         "Relation ID", "Financier Key", "Financier", "Company Key", "Company", "Relation", "Notes",
@@ -95,6 +97,7 @@ COLUMNS = {
     KPI_VALUES: ["KPI", "Week Start", "Value"],
     WEEKLOG: ["Week", "Date", "Milestone ID", "Milestone", "Status", "Update", "Next Step"],
     READY_TRIPS: ["Country", "Travel Date", "Notes"],
+    STEPS: ["Country", "Step", "Status", "Note", "Updated"],
     READINESS: [
         "Country", "No", "Section", "Item", "Status", "Detail", "Owner", "Lead Days",
         "Linked Milestone", "Notes",
@@ -145,7 +148,7 @@ LINK_ROLES = ["مستثمر", "ممول", "شريك"]
 OPP_TYPES = ["مشروع جديد", "استحواذ أو شراكة", "شراكة مع القطاع العام (PPP)", "توطين", "أصل قائم (Brownfield)",
              "تمويل", "أخرى"]
 OPP_STATUSES = ["متاحة", "قيد التسويق", "محجوزة", "مغلقة"]
-TASK_STATUSES = ["مفتوحة", "قيد التنفيذ", "مكتملة"]
+TASK_STATUSES = ["مفتوحة", "قيد التنفيذ", "بانتظار الطرف الآخر", "متوقفة", "مكتملة"]
 TASK_PRIORITIES = ["عالية", "متوسطة", "منخفضة"]
 RELATION_KINDS = ["يدير علاقتها", "مهتمة بالتمويل"]
 TRIP_STATUSES = ["مخطط", "قيد التحضير", "مؤكد", "جارٍ", "منتهٍ", "مؤجل"]

@@ -17,6 +17,7 @@ import pandas as pd
 from modules.initiative import store as S
 from modules.initiative import classify as K
 from modules.initiative import followup as F
+from modules.initiative import guide as G
 
 # Arabic country names used in the daily sheets that differ from the Countries sheet.
 _AR_ALIASES = {
@@ -32,6 +33,8 @@ _AR_ALIASES = {
 def detect(sheet_names) -> list:
     """Which initiative workbook kinds the sheet names show (empty list: none)."""
     names = set(sheet_names)
+    if G.detect(sheet_names):            # the follow-up file of tasks shares a sheet name with the daily tracker
+        return ["gov"]
     kinds = []
     if "Master list" in names:
         kinds.append("master")
@@ -49,6 +52,9 @@ def ingest(dfs: dict, raw_bytes: bytes) -> dict:
     xl = pd.ExcelFile(io.BytesIO(raw_bytes))
     kinds = detect(xl.sheet_names)
     report = {"kinds": kinds}
+    if "gov" in kinds:
+        report.update(G.ingest(dfs, raw_bytes))
+        return report
     if "master" in kinds:
         report.update(_load_master(dfs, xl))
     if "councils" in kinds:

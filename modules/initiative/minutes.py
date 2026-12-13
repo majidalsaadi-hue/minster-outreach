@@ -11,6 +11,7 @@ from modules.initiative import entities as E
 from modules.initiative import ai as AI
 from modules.initiative import docgen as D
 from modules.initiative.cards import add_task, _save, _L, _v
+from modules.initiative.decks import today_ar
 
 DRAFT = "gi_min_draft"
 _DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
@@ -48,6 +49,12 @@ def render(dfs: dict, lang: str):
                 st.session_state[DRAFT] = res
             except Exception as e:
                 st.error(_L(lang, f"تعذر إعداد الوقائع: {e}", f"Failed: {e}"))
+    if st.button(_L(lang, "✍️ إدخال يدوي دون رفع مستند", "✍️ Type it in without a document"), key="gi_min_manual"):
+        today = date.today()
+        st.session_state[DRAFT] = {"title": "", "location": "اجتماع افتراضي", "day": _DAYS[today.weekday()],
+                                   "date": today_ar(),
+                                   "date_iso": today.isoformat(), "points": [], "tasks": [], "attendees": [],
+                                   "country": st.session_state.get("gi_home_country") or ""}
     d = st.session_state.get(DRAFT)
     if d:
         review(dfs, d, lang)
