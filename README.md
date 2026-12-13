@@ -225,6 +225,15 @@ loaded once per upload.
 | Master Target Tracker | `Master list` (+ `Countries`, `6-month plan`) | the 118 countries and their phases, all targets, government / support / multiplier entities, and the travel phases (trips) |
 | Daily tracking workbook (per country or region, downloaded as Excel) | `المتابعة اليومية` (+ `مجالس الأعمال`, `الجهات الحكومية والداعمة` or `المضاعفون والجهات`) | target status, contact, opportunity and next step; council chairs and secretaries; government entities |
 | Business councils list | `قائمة المجالس` | every Saudi business council, its chair, counterpart and rating |
+| Follow-up and travel-readiness workbook | `المستهدفات` (+ `المؤشرات الرقمية`, `السجل الأسبوعي`) and one sheet per country titled «بيان جاهزية السفر» | the weekly milestones, the KPIs week by week, the weekly log, and a readiness statement for each country |
+
+### Weekly follow-up and travel readiness
+
+- **📈 Weekly follow-up**: the milestones on the three tracks (founding and launch, first trip, next trips), with status, owner, what each one is waiting on, and the due date. Weeks are counted from 1 December 2026. "Close the week into the log" keeps a copy of every milestone's state for that week. KPIs are entered once a week as cumulative values.
+- **🧳 Travel readiness**: one statement per country, started from a 36-item template. Each item is due a set number of days before the travel date, so changing the date moves every deadline. Readiness = «نعم» ÷ (items − «لا ينطبق»): 90% and above is ready, 70–89% nearly ready. An item linked to a milestone takes its status from the follow-up (complete = yes); the others are entered by hand.
+- Both export to one Excel workbook that the sidebar uploader reads back, so the team can update the file outside the app and upload it again.
+- **Decks**: the Minister update and the internal deck now end with follow-up and readiness slides. Save the latest approved Minister deck under Settings → Base decks to get that deck unchanged, with those slides added before its closing slide. Base decks stay on this computer.
+- Tests: `python -m pytest tests`.
 
 Load the Master Target Tracker first, so Arabic country names in the daily workbooks match.
 Status values typed in the daily workbooks update the targets; values typed in the app are

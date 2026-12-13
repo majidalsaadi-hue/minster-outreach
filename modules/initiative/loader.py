@@ -16,6 +16,7 @@ import pandas as pd
 
 from modules.initiative import store as S
 from modules.initiative import classify as K
+from modules.initiative import followup as F
 
 # Arabic country names used in the daily sheets that differ from the Countries sheet.
 _AR_ALIASES = {
@@ -40,7 +41,7 @@ def detect(sheet_names) -> list:
         kinds.append("councils")
     if "الماستر" in names:
         kinds.append("master_v2")
-    return kinds
+    return kinds + F.detect(sheet_names)
 
 
 def ingest(dfs: dict, raw_bytes: bytes) -> dict:
@@ -56,6 +57,8 @@ def ingest(dfs: dict, raw_bytes: bytes) -> dict:
         report.update(_load_master_v2(dfs, xl))
     if "daily" in kinds:
         report.update(_load_daily(dfs, xl))
+    if "followup" in kinds or "readiness" in kinds:
+        report.update(F.ingest(dfs, raw_bytes))
     report["classified"] = classify_missing(dfs)
     return report
 

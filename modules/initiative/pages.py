@@ -16,6 +16,7 @@ from modules.initiative import minutes as MINUTES
 from modules.initiative import ai as AI
 from modules.initiative import entities as E
 from modules.initiative import decks_ui as DU
+from modules.initiative import followup_ui as FU
 from modules.persistence import save_session
 
 MET = R.MET
@@ -68,7 +69,7 @@ def render(dfs: dict, lang: str):
     if not S.has_data(dfs):
         st.info(_L(lang,
             "ارفع ملفات المبادرة من «رفع ملف Excel» في الشريط الجانبي: ملف المستهدفين الرئيسي (Master Target Tracker)، "
-            "وملفات المتابعة اليومية لكل دولة أو إقليم (بعد تنزيلها Excel)، وقائمة مجالس الأعمال. "
+            "وملفات المتابعة اليومية لكل دولة أو إقليم (بعد تنزيلها Excel)، وقائمة مجالس الأعمال، وملف المتابعة الأسبوعية وجاهزية السفر. "
             "كل ملف يُدمج مع الموجود، ولا يُحذف شيء مما أدخلته في البرنامج.",
             "Upload the initiative workbooks from the sidebar: the Master Target Tracker, the daily tracking "
             "workbooks (downloaded as Excel) and the business councils list. Each upload merges into what is here."))
@@ -76,6 +77,8 @@ def render(dfs: dict, lang: str):
 
     E.migrate(dfs)
     tabs = st.tabs([
+        _L(lang, "📈 المتابعة الأسبوعية", "📈 Weekly follow-up"),
+        _L(lang, "🧳 جاهزية السفر", "🧳 Travel readiness"),
         _L(lang, "🗂️ بطاقات الجهات", "🗂️ Entity cards"),
         _L(lang, "💼 الفرص", "💼 Opportunities"),
         _L(lang, "🤝 الاجتماعات والمهام", "🤝 Meetings & tasks"),
@@ -87,28 +90,32 @@ def render(dfs: dict, lang: str):
         _L(lang, "⚙️ الإعدادات", "⚙️ Settings"),
     ])
     with tabs[0]:
-        CARDS.render(dfs, lang)
+        FU.render_followup(dfs, lang)
     with tabs[1]:
-        OPPS.render(dfs, lang)
+        FU.render_readiness(dfs, lang)
     with tabs[2]:
+        CARDS.render(dfs, lang)
+    with tabs[3]:
+        OPPS.render(dfs, lang)
+    with tabs[4]:
         MINUTES.render(dfs, lang)
         st.markdown("---")
         _tasks_tracker(dfs, lang)
         st.markdown("---")
         _meetings_tab(dfs, lang)
-    with tabs[3]:
-        _countries_tab(dfs, lang)
-    with tabs[4]:
-        _targets_tab(dfs, lang)
     with tabs[5]:
-        _trips_tab(dfs, lang)
+        _countries_tab(dfs, lang)
     with tabs[6]:
+        _targets_tab(dfs, lang)
+    with tabs[7]:
+        _trips_tab(dfs, lang)
+    with tabs[8]:
         DU.render_decks(dfs, lang)
         st.markdown("---")
         _reports_tab(dfs, lang)
-    with tabs[7]:
+    with tabs[9]:
         _crm_tab(dfs, lang)
-    with tabs[8]:
+    with tabs[10]:
         _settings_tab(lang)
         st.markdown("---")
         DU.render_bases(lang)

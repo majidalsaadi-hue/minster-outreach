@@ -43,8 +43,9 @@ def render_decks(dfs, lang):
     key = AI.get_key(st.session_state)
 
     st.markdown(_L(lang, "### 📊 إعداد عرض", "### 📊 Build a deck"))
-    kind = st.radio(_L(lang, "نوع العرض", "Deck"), ["minister", "external", "internal"], horizontal=True, key="gi_dk_kind",
+    kind = st.radio(_L(lang, "نوع العرض", "Deck"), ["minister", "minister_base", "external", "internal"], horizontal=True, key="gi_dk_kind",
                     format_func=lambda k: {"minister": _L(lang, "للوزير (تحديثي)", "Minister update"),
+                                           "minister_base": _L(lang, "عرض الوزير المحفوظ + المتابعة", "Saved Minister deck + follow-up"),
                                            "external": _L(lang, "خارجي حسب الدولة", "External, by country"),
                                            "internal": _L(lang, "داخلي", "Internal")}[k])
     if kind == "minister":
@@ -63,6 +64,15 @@ def render_decks(dfs, lang):
                 _keep_output("gi_dk_m_out", K.minister_update(dfs, sel or None, scope, int(mx)),
                              f"تحديث_المبادرة_لمعالي_الوزير_{date.today():%Y%m%d}.pptx")
         _offer("gi_dk_m_out", _L(lang, "⬇️ تنزيل العرض", "⬇️ Download"), PPTX)
+
+    elif kind == "minister_base":
+        st.caption(_L(lang, "عرض الوزير المحفوظ كما هو، وتُضاف قبل شريحة الختام شرائح المتابعة الأسبوعية وجاهزية السفر من النظام.",
+                          "The saved Minister deck as it is, plus the follow-up and travel-readiness slides."))
+        if not K.has_base("minister"):
+            st.warning(_L(lang, "احفظ عرض الوزير أولاً من تبويب الإعدادات.", "Save the Minister deck in Settings first."))
+        elif st.button(_L(lang, "📊 تحديث عرض الوزير", "📊 Build"), key="gi_dk_mb_go", type="primary"):
+            _keep_output("gi_dk_mb_out", K.minister_followup(dfs), f"عرض_الوزير_مع_المتابعة_{date.today():%Y%m%d}.pptx")
+        _offer("gi_dk_mb_out", _L(lang, "⬇️ تنزيل العرض", "⬇️ Download"), PPTX)
 
     elif kind == "external":
         st.caption(_L(lang, "يبني على العرض الخارجي الأساسي المحفوظ (مثل رومانيا وبيلاروسيا)، ويعيد إنشاء شرائح الدولة: "
@@ -123,7 +133,8 @@ def render_bases(lang):
     st.caption(_L(lang, "تُحفظ على هذا الجهاز فقط. الخارجي يُبنى عليه عرض كل دولة، والداخلي تُضاف إليه آخر المستجدات.",
                       "Kept on this computer only."))
     for kind, label in (("external", _L(lang, "العرض الخارجي الأساسي (مثل عرض رومانيا أو بيلاروسيا)", "External base deck")),
-                        ("internal", _L(lang, "العرض الداخلي", "Internal deck"))):
+                        ("internal", _L(lang, "العرض الداخلي", "Internal deck")),
+                        ("minister", _L(lang, "عرض الوزير (آخر نسخة معتمدة)", "Minister deck (latest approved version)"))):
         with st.container(border=True):
             st.markdown(f"**{label}**: " + ("✅ " + _L(lang, "محفوظ", "saved") if K.has_base(kind) else "❌ " + _L(lang, "غير محفوظ", "not saved")))
             f = st.file_uploader(_L(lang, "ارفع ملف PowerPoint", "Upload a PowerPoint"), type=["pptx"], key=f"gi_base_{kind}")

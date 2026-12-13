@@ -26,7 +26,8 @@ GREEN, GOLD, GREY, LIGHT, WHITE, RED = (RGBColor(0x14, 0x5C, 0x42), RGBColor(0x8
 PALE = RGBColor(0xF7, 0xF3, 0xEA)
 FONT = "Segoe UI"
 TEMPLATES = D.FILES / "templates"
-BASES = {"external": "external_base.pptx", "internal": "internal_deck.pptx"}
+BASES = {"external": "external_base.pptx", "internal": "internal_deck.pptx", "minister": "minister_deck.pptx"}
+CLOSING_WORDS = ("شكر", "انتهى")
 # Titles of the country-specific slides in the external base deck; these are regenerated.
 SLIDE_GROUPS = {   # slide-title keys → which generated slide replaces them
     "snapshot": ["في خطة المبادرة", "طبّقنا معايير الدراسة", "طبقنا معايير الدراسة", ": ما خرجنا به"],
@@ -64,6 +65,10 @@ def slide_titles(kind: str) -> list:
         return []
     p = Presentation(str(base_path(kind)))
     return [_title_of(s) for s in p.slides]
+
+
+def _is_closing(slide) -> bool:
+    return any(w in _title_of(slide) for w in CLOSING_WORDS)
 
 
 def _title_of(slide) -> str:
@@ -243,7 +248,7 @@ class Deck:
                 self._set_text(sh.text_frame, "المؤشرات العامة، والدول، والمستثمرون")
 
     def closing_last(self):
-        end = next((sl for sl in self.prs.slides if "شكر" in _title_of(sl)), None)
+        end = next((sl for sl in self.prs.slides if _is_closing(sl)), None)
         if end is not None:
             self.move(end, len(self.prs.slides) - 1)
 
@@ -482,6 +487,7 @@ def minister_update(dfs, countries=None, investors="active", max_investors=40) -
                                                                               inv["Key"].isin(S.get(dfs, S.LINKS)["Entity Key"])]
         for _, r in inv.sort_values(["Stage"], ascending=False).head(max_investors).iterrows():
             _investor_slide(d, dfs, r, car)
+    followup_slides(d, dfs)
     if base:
         d.closing_last()
     else:
@@ -763,7 +769,7 @@ def internal_update(dfs) -> bytes:
     if not has_base("internal"):
         raise FileNotFoundError("internal")
     d = Deck(base_path("internal"), keep_slides=True)
-    end = next((i for i, sl in enumerate(d.prs.slides) if "شكر" in _title_of(sl)), len(d.prs.slides))
+    end = next((i for i, sl in enumerate(d.prs.slides) if _is_closing(sl)), len(d.prs.slides))
     car = _country_ar(dfs)
     sm = E.summary(dfs)
     new = []
@@ -791,6 +797,93 @@ def internal_update(dfs) -> bytes:
             for _, m in en.iterrows()]
     if rows:
         d.table(s, ["التاريخ", "الدولة", "الجهة", "النوع", "الخلاصة"], rows, d.M, d.top, d.W - 2 * d.M, [1.1, 1.2, 2.2, 1.2, 4.5], 9)
+    new += followup_slides(d, dfs)
     for n, sl in enumerate(new):
+        d.move(sl, end + n)
+    return d.bytes()
+
+
+# ── weekly follow-up and travel readiness ────────────────────────────────────
+def _short(v, n=70):
+    t = _v(v)
+    return t if len(t) <= n else t[:n - 1] + "…"
+
+
+def _share(x):
+    return f"{float(x):.0%}"
+
+
+def _day(v):
+    from modules.initiative.followup import _d
+    d_ = _d(v)
+    return f"{d_:%d/%m/%Y}" if d_ else "—"
+
+
+def followup_slides(d, dfs, label="المتابعة الأسبوعية", rows_per_slide=12) -> list:
+    """Slides from the weekly follow-up and the readiness statements. Nothing is added when both are empty."""
+    from modules.initiative import followup as F
+    made = []
+    ms = S.get(dfs, S.MILESTONES)
+    full = d.W - 2 * d.M
+    if not ms.empty:
+        sm = F.summary(ms)
+        s = d.slide("متابعة أداء المبادرة", f"{F.week_label()} · تحديث آلي من نظام المتابعة", label=label)
+        made.append(s)
+        y = d.kpis(s, [(str(sm["total"]), "مستهدف"), (str(sm["done"]), "مكتمل"), (str(sm["running"]), "قيد التنفيذ"),
+                       (str(sm["waiting"]), "بانتظار"), (str(sm["blocked"]), "متعثر"), (str(sm["late"]), "متأخر عن موعده")], d.top)
+        y += int(d.H * 0.03)
+        rows = [[r["المسار"] if "المسار" in r else r["Track"], r["الإجمالي"], r["مكتمل"], r["قيد التنفيذ"], r["بانتظار"], r["متعثر"],
+                 r["لم يبدأ"], _share(r["نسبة الإنجاز"])] for _, r in F.by_group(ms, "Track").iterrows()]
+        y = d.table(s, ["المسار", "الإجمالي", "مكتمل", "قيد التنفيذ", "بانتظار", "متعثر", "لم يبدأ", "الإنجاز"], rows, d.M, y, full,
+                    [3.4, 1, 1, 1.2, 1, 1, 1, 1], 10)
+        wl = F.waiting_list(ms)
+        if len(wl):
+            y += int(d.H * 0.03)
+            d.text(s, d.M, y, full, int(d.H * 0.04), ["قرارات وجهات بانتظارها"], 13, True, GREEN)
+            y += int(d.H * 0.05)
+            room = max(1, int((d.bottom - y) / (d.H * 0.045)) - 1)
+            d.table(s, ["المستهدف", "المالك", "بانتظار", "التاريخ المستهدف"],
+                    [[_short(r["Milestone"], 60), _v(r["Owner"]), _short(r["Waiting On"], 45), _day(r["Due Date"])] for _, r in wl.head(room).iterrows()],
+                    d.M, y, full, [4, 2, 3, 1.4], 9)
+        order = {t: i for i, t in enumerate(F.TRACKS)}
+        ms2 = ms.assign(_o=ms["Track"].map(lambda t: order.get(t, 9))).sort_values("_o", kind="stable")
+        for k in range(0, len(ms2), rows_per_slide):
+            part = ms2.iloc[k:k + rows_per_slide]
+            s = d.slide("حالة المستهدفات" + (f" ({k // rows_per_slide + 1})" if len(ms2) > rows_per_slide else ""),
+                        "الحالة والخطوة القادمة لكل مستهدف", label=label)
+            made.append(s)
+            d.table(s, ["المستهدف", "المالك", "الحالة", "الخطوة القادمة", "الموعد"],
+                    [[_short(r["Milestone"], 55), _v(r["Owner"]), _v(r["Status"]), _short(r["Next Step"], 75), _day(r["Due Date"])]
+                     for _, r in part.iterrows()], d.M, d.top, full, [3.6, 1.8, 1.5, 4.6, 1.3], 9)
+    summary = F.readiness_summary(dfs)
+    if not summary.empty:
+        s = d.slide("جاهزية السفر", f"بيان الجاهزية لكل دولة · {today_ar()}", label=label)
+        made.append(s)
+        y = d.table(s, list(summary.columns), [[r["الدولة"], _day(r["تاريخ السفر"]), _v(r["الأيام المتبقية"]), _share(r["الجاهزية"]), r["الحكم"],
+                                                r["بنود متأخرة"], r["بنود غير مكتملة"]] for _, r in summary.iterrows()],
+                    d.M, d.top, full, [2, 1.4, 1.3, 1.2, 1.5, 1.3, 1.5], 10)
+        late = []
+        for c in summary["الدولة"]:
+            fr = F.readiness(dfs, c)
+            fr = fr[~fr["Status"].isin([F.YES, F.NA]) & fr["Due"].notna()].sort_values("Due")
+            late += [[c, _short(r["Item"], 60), _v(r["Owner"]), _day(r["Due"]), r["Deadline"]] for _, r in fr.iterrows()]
+        if late:
+            y += int(d.H * 0.03)
+            d.text(s, d.M, y, full, int(d.H * 0.04), ["أقرب البنود استحقاقاً"], 13, True, GREEN)
+            y += int(d.H * 0.05)
+            room = max(1, int((d.bottom - y) / (d.H * 0.045)) - 1)
+            late.sort(key=lambda r: r[3][6:] + r[3][3:5] + r[3][:2])
+            d.table(s, ["الدولة", "البند", "المسؤول", "تاريخ الجاهزية المطلوب", "وضع الموعد"], late[:room], d.M, y, full,
+                    [1.4, 4.4, 1.8, 1.6, 1.4], 9)
+    return made
+
+
+def minister_followup(dfs) -> bytes:
+    """The saved Minister deck as it is, with the follow-up and readiness slides placed before its closing slide."""
+    if not has_base("minister"):
+        raise FileNotFoundError("minister")
+    d = Deck(base_path("minister"), keep_slides=True)
+    end = next((i for i, sl in enumerate(d.prs.slides) if _is_closing(sl)), len(d.prs.slides))
+    for n, sl in enumerate(followup_slides(d, dfs)):
         d.move(sl, end + n)
     return d.bytes()
