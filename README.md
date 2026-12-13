@@ -226,6 +226,18 @@ loaded once per upload.
 | Daily tracking workbook (per country or region, downloaded as Excel) | `المتابعة اليومية` (+ `مجالس الأعمال`, `الجهات الحكومية والداعمة` or `المضاعفون والجهات`) | target status, contact, opportunity and next step; council chairs and secretaries; government entities |
 | Business councils list | `قائمة المجالس` | every Saudi business council, its chair, counterpart and rating |
 | Follow-up and travel-readiness workbook | `المستهدفات` (+ `المؤشرات الرقمية`, `السجل الأسبوعي`) and one sheet per country titled «بيان جاهزية السفر» | the weekly milestones, the KPIs week by week, the weekly log, and a readiness statement for each country |
+| Government follow-up file (tasks) | `المتابعة اليومية` together with `قوائم الشركات` | task status, last follow-up, result and next step by task ID; rows without an ID become new tasks; company lists marked as received close their task |
+
+### Home page and daily workflow
+
+The initiative opens on **Home**. It follows the ten approved steps of the methodology:
+
+- **Where am I**: pick a country to see the ten steps, each one marked done, in progress or not started from the data, with the reason and the next action. A step can be set by hand when the data does not show it, and released again.
+- **Record a meeting**: upload the minutes or a transcript, or enter the points by hand. Approving the draft adds the meeting and its tasks.
+- **Today's follow-up**: every open task with its follow-up type, owner, status, last follow-up, result and next step. Download the team's follow-up file, let the team update it, and upload it again: tasks are matched by task ID.
+- **Outputs**: the government follow-up file, the daily companies file, the weekly workbook, the Master Tracker and the council deck, each from one button.
+
+The other pages are grouped into four sections: entities and opportunities, follow-up, outputs, settings.
 
 ### Weekly follow-up and travel readiness
 
