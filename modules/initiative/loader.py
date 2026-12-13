@@ -267,6 +267,7 @@ def _load_daily(dfs: dict, xl) -> dict:
             "Journey Stage": (lambda v: v if v in S.JOURNEY else None)(S.clean(r.get("مرحلة رحلة المستثمر"))),
             "Residency Status": (lambda v: v if v in S.RESIDENCY else None)(S.clean(r.get("مهتم بالإقامة المميزة؟"))),
             "Challenges": S.clean(r.get("التحدي أو الفرصة")),
+            "Recommended By": S.clean(r.get("موصى به من")),
         })
     # The daily sheet is where the team updates status, so its values win over older ones.
     a, u = _upsert(dfs, S.TARGETS, rows, ["Country", "Entity"], keep_cols=[], id_col="Target ID", id_prefix="TG")
@@ -389,6 +390,7 @@ def _load_master_v2(dfs: dict, xl) -> dict:
             "Saudi Link": g(r, "الشريك السعودي أو نقطة الدخول"), "KSA Presence": g(r, "الحضور في المملكة"),
             "Indicative Ticket": g(r, "حجم الاستثمار التقديري"), "Notes": g(r, "ملاحظات"),
             "Source File": g(r, "الملف المصدر"), "Last Updated": g(r, "آخر تحديث") or S.today(),
+            "Recommended By": g(r, "موصى به من"),
             "Journey Stage": (lambda v: v if v in S.JOURNEY else None)(g(r, "مرحلة رحلة المستثمر")),
             "Challenges": g(r, "التحديات"), "Residency Status": g(r, "الإقامة المميزة"),
         })

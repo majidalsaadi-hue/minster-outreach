@@ -49,6 +49,8 @@ COLUMNS = {
         "KSA Presence", "Indicative Ticket", "Premium Residency", "Regional HQ", "Source File",
         # entity card
         "Challenges", "Residency Status", "Residency Notes", "Profile", "Journey Stage",
+        # who recommended the target (the source stays where the target first came from)
+        "Recommended By",
     ],
     STAKEHOLDERS: [
         "Country", "Entity", "Representative", "Title", "Type", "Email", "Mobile", "Note",

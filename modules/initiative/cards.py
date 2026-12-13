@@ -337,7 +337,8 @@ def _private(dfs, table, idx, r, lk, lang):
                  + ("  :red[⏰ متأخرة]" if E.is_late(r) else ""))
         st.write(f"{_L(lang, 'الإقامة المميزة', 'Premium residency')}: **{_v(r.get('Residency Status'), 'لم يُطرح')}**")
         st.write(f"{_L(lang, 'التحديات', 'Challenges')}: {_v(r.get('Challenges'))}")
-        st.caption(f"{_L(lang, 'القطاع', 'Sector')}: {_v(r.get('Sector'))} · {_L(lang, 'المصدر', 'Source')}: {_v(r.get('Source File'))}")
+        st.caption(f"{_L(lang, 'القطاع', 'Sector')}: {_v(r.get('Sector'))} · {_L(lang, 'المصدر', 'Source')}: {_v(r.get('Source File'))}"
+                   + (f" · {_L(lang, 'موصى به من', 'Recommended by')}: {r.get('Recommended By')}" if S.clean(r.get('Recommended By')) else ""))
     with st.expander(_L(lang, "✏️ تحديث البطاقة", "✏️ Update card")):
         with st.form(f"gi_upd_{r['Target ID']}"):
             c = st.columns(3)

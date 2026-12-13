@@ -247,6 +247,8 @@ The other pages are grouped into four sections: entities and opportunities, foll
 - **Decks**: the Minister update and the internal deck now end with follow-up and readiness slides. Save the latest approved Minister deck under Settings → Base decks to get that deck unchanged, with those slides added before its closing slide. Base decks stay on this computer.
 - Tests: `python -m pytest tests`.
 
+Each target keeps two separate fields: **source** (where it first came from; it does not change when another party names the same target) and **recommended by** (who recommended meeting it, for example the Federation of Chambers, a ministry sector or an authority). Both are columns in the Master Tracker and the daily file.
+
 Load the Master Target Tracker first, so Arabic country names in the daily workbooks match.
 Status values typed in the daily workbooks update the targets; values typed in the app are
 kept when the Master Target Tracker is loaded again.
