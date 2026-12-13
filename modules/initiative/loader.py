@@ -622,7 +622,7 @@ def ingest_minutes(dfs: dict, data: bytes, name: str, entity_key=None, kept=None
             n = S.norm(r["Name"])
             if n and n in title:
                 best = r["Key"] if best is None or len(n) > len(S.norm(ents.set_index("Key").at[best, "Name"])) else best
-        if best is None:                 # «مجلس الأعمال الكازاخي السعودي» → the Kazakh council, by the adjective's stem
+        if best is None and "مجلس الأعمال" in spec["title"]:   # «مجلس الأعمال الكازاخي السعودي» → the Kazakh council, by the adjective's stem
             from modules.initiative.decks import _adjective
             for _, r in ents[ents["Group"] == "council"].iterrows():
                 stem = _adjective(r["Name"])[:5]
