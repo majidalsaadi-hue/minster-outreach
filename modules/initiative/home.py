@@ -12,6 +12,7 @@ from modules.initiative import followup as F
 from modules.initiative import minutes as MINUTES
 from modules.initiative import reports as R
 from modules.initiative import decks as K
+from modules.initiative import smart as SM
 from modules.initiative.cards import _save, _L
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -33,10 +34,16 @@ def render(dfs, lang):
     k[3].metric(_L(lang, "قوائم الشركات المستلمة", "Lists received"), f"{sm['lists_received']} / {sm['lists']}")
     k[4].metric(_L(lang, "اجتماعات هذا الأسبوع", "Meetings this week"), week)
 
+    _attention(dfs, lang, today)
     _guide(dfs, lang, today)
     st.markdown("---")
-    a, b, c = st.tabs([_L(lang, "📝 سجّل اجتماعاً", "📝 Record a meeting"), _L(lang, "✅ متابعة اليوم", "✅ Today's follow-ups"),
-                       _L(lang, "📤 المخرجات", "📤 Outputs")])
+    a, b, d, e, c = st.tabs([_L(lang, "📝 سجّل اجتماعاً", "📝 Record a meeting"), _L(lang, "✅ متابعة اليوم", "✅ Today's follow-ups"),
+                             _L(lang, "👥 من يعمل ماذا", "👥 Who does what"), _L(lang, "📥 استقبال قائمة شركات", "📥 Take in a company list"),
+                             _L(lang, "📤 المخرجات", "📤 Outputs")])
+    with d:
+        _who(dfs, lang, today)
+    with e:
+        _intake(dfs, lang, today)
     with a:
         st.caption(_L(lang, "إدخال واحد يكفي: تخرج الوقائع على القالب المعتمد، وتدخل مهامها في متابعة اليوم وملف المتابعة، وتتحدث بطاقة الجهة وخطوات الدولة.",
                           "One entry: minutes, tasks, the entity card and the country steps all update."))
@@ -45,6 +52,111 @@ def render(dfs, lang):
         _followups(dfs, lang, today)
     with c:
         _outputs(dfs, lang)
+
+
+# ── what needs attention, what disagrees, and the special files ──────────────
+_MARK = {SM.HIGH: "🔴", SM.MID: "🟠", SM.LOW: "⚪"}
+
+
+def _attention(dfs, lang, today):
+    items = SM.attention(dfs, today)
+    st.markdown(_L(lang, "#### 🔔 ما يحتاج انتباهك اليوم", "#### 🔔 What needs your attention today"))
+    if not items:
+        st.success(_L(lang, "لا شيء عاجل اليوم.", "Nothing pressing today."))
+    for it in items[:8]:
+        st.markdown(f"{_MARK[it['level']]} **{it['title']}**  \n{it['detail']} · _{it['where']}_")
+    if len(items) > 8:
+        st.caption(_L(lang, f"و{len(items) - 8} بند آخر أقل أولوية.", f"{len(items) - 8} more, lower priority."))
+    sp = SM.special_files(dfs, today)
+    if len(sp):
+        with st.expander(_L(lang, f"🗂 ملفات خاصة خارج المراحل ({len(sp)})", f"🗂 Special files outside the phases ({len(sp)})")):
+            st.caption(_L(lang, "دول مستبعدة من ترتيب المراحل وتُدار ملفاً خاصاً، ولا تدخل في مؤشرات المراحل.", "Countries handled outside the phases."))
+            st.dataframe(sp, hide_index=True, use_container_width=True)
+    cf = SM.conflicts(dfs, today)
+    if cf:
+        with st.expander(_L(lang, f"⚠️ كشف التعارض ({len(cf)})", f"⚠️ Conflicts in the data ({len(cf)})")):
+            st.dataframe(pd.DataFrame(cf).rename(columns={"kind": "النوع", "text": "التعارض", "fix": "المطلوب"}), hide_index=True, use_container_width=True)
+    st.markdown("---")
+
+
+# ── who does what ────────────────────────────────────────────────────────────
+def _who(dfs, lang, today):
+    board = SM.who_does_what(dfs, today)
+    if board.empty:
+        st.caption(_L(lang, "تظهر اللوحة فور تسجيل أول مهمة.", "The board shows once a task exists."))
+        return
+    st.caption(_L(lang, "كل مهمة لها جهة منفذة: وكالة أو هيئة أو اتحاد أو فريق. الجهة تُقترح من نص المهمة، وتعدّلها من الجدول أدناه.",
+                      "Each task has a carrying entity, suggested from its wording and editable below."))
+    st.dataframe(board, hide_index=True, use_container_width=True)
+    tk = SM.task_frame(dfs, today)
+    names = G.country_names(dfs)
+    f = st.columns(3)
+    pick = f[0].multiselect(_L(lang, "الجهة المنفذة", "Carrying entity"), list(board["الجهة المنفذة"]), key="gi_who_e")
+    only = f[1].radio(_L(lang, "العرض", "Show"), ["open", "late", "all"], horizontal=True, key="gi_who_s",
+                      format_func=lambda x: {"open": _L(lang, "المفتوحة", "Open"), "late": _L(lang, "المتأخرة", "Late"), "all": _L(lang, "الكل", "All")}[x])
+    v = tk if only == "all" else tk[tk["Late"]] if only == "late" else tk[tk["Open"]]
+    if pick:
+        v = v[v["Owner Entity"].isin(pick)]
+    e = v[["Task ID", "Owner Entity", "Owner", "Country", "Entity", "Task", "Due Date", "Status"]].copy()
+    e["Country"] = e["Country"].map(lambda x: names.get(x, x))
+    e["Task"] = [("⏰ " if l else "") + str(t) for t, l in zip(e["Task"], v["Late"])]
+    ed = st.data_editor(e.astype(object).where(e.notna(), None), hide_index=True, use_container_width=True, key=f"gi_who_ed_{only}",
+                        disabled=["Task ID", "Owner", "Country", "Entity", "Task", "Due Date", "Status"],
+                        column_config={"Task ID": st.column_config.TextColumn("المعرف", width="small"),
+                                       "Owner Entity": st.column_config.SelectboxColumn("الجهة المنفذة", options=SM.OWNER_ENTITIES),
+                                       "Owner": st.column_config.TextColumn("المسؤول"), "Country": st.column_config.TextColumn("الدولة"),
+                                       "Entity": st.column_config.TextColumn("الجهة أو الاجتماع"), "Task": st.column_config.TextColumn("المهمة", width="large"),
+                                       "Due Date": st.column_config.TextColumn("الموعد"), "Status": st.column_config.TextColumn("الحالة")})
+    if st.button(_L(lang, "💾 حفظ الجهات المنفذة", "💾 Save carrying entities"), key="gi_who_save", type="primary"):
+        n = SM.set_owner_entities(dfs, ed)
+        _save(dfs)
+        st.success(_L(lang, f"حُدّثت {n} مهمة", f"{n} tasks updated"))
+        st.rerun()
+
+
+# ── intake of a company list ─────────────────────────────────────────────────
+def _intake(dfs, lang, today):
+    st.caption(_L(lang, "وصلتك قائمة شركات من مجلس أو نظير؟ ارفعها أو الصقها: تُضاف الشركات مستهدفين، وتُفتح مهامها على الجهات المنفذة، "
+                        "ويخرج ملف المتابعة بصفحتي الامتثال والفرص، وبطاقة لكل شركة على العرض المعتمد.",
+                      "Upload or paste a company list: targets, tasks, the workbook and a card per company follow."))
+    cs = S.get(dfs, S.COUNTRIES)
+    names = G.country_names(dfs)
+    f = st.columns([2, 3, 2])
+    country = f[0].selectbox(_L(lang, "الدولة", "Country"), list(cs["Country"]), format_func=lambda x: names.get(x, x), key="gi_in_c")
+    source = f[1].text_input(_L(lang, "مصدر القائمة", "Source of the list"), key="gi_in_src", placeholder="قائمة الجانب النظير في مجلس الأعمال")
+    rec = f[2].selectbox(_L(lang, "موصى به من", "Recommended by"), [""] + R.RECOMMENDERS, key="gi_in_rec")
+    special = st.checkbox(_L(lang, "ملف خاص خارج المراحل (دولة مستبعدة من الخطة)", "Special file outside the phases"), key="gi_in_sp",
+                          value=bool(country) and "مستبعد" in str(cs.set_index("Country").at[country, "Phase"] if country in set(cs["Country"]) else ""))
+    up = st.file_uploader(_L(lang, "ملف القائمة (Excel أو CSV): الشركة، القطاع، ما يطرحه، ملاحظات، مسار سريع، الامتثال", "The list (Excel or CSV)"),
+                          type=["xlsx", "csv"], key="gi_in_up")
+    text = st.text_area(_L(lang, "أو الصق القائمة: شركة في كل سطر، ثم نقطة أو نقطتان وما تطرحه", "Or paste it: one company per line"), key="gi_in_txt", height=120)
+    rows = None
+    try:
+        rows = SM.parse_list(up.getvalue(), up.name) if up is not None else SM.parse_text(text) if text.strip() else None
+    except Exception as ex:
+        st.error(_L(lang, f"تعذرت قراءة القائمة: {ex}", f"Cannot read the list: {ex}"))
+    if rows is not None and len(rows):
+        st.dataframe(rows.rename(columns={"Entity": "الشركة", "Sector": "القطاع", "Offer": "ما يطرحه", "Note": "ملاحظات", "Fast": "مسار سريع", "Compliance": "الامتثال"}),
+                     hide_index=True, use_container_width=True)
+        if st.button(_L(lang, f"➕ أضف {len(rows)} شركة وافتح مهامها", f"➕ Add {len(rows)} companies and open their tasks"), key="gi_in_go", type="primary",
+                     disabled=not source.strip()):
+            out = SM.intake(dfs, rows, country, source.strip(), rec or None, special, today)
+            _save(dfs)
+            st.success(_L(lang, f"أضيفت {out['added']} شركة، وحُدّثت {out['updated']}، وفُتحت {out['tasks']} مهمة.",
+                              f"{out['added']} added, {out['updated']} updated, {out['tasks']} tasks opened."))
+        if not source.strip():
+            st.caption(_L(lang, "اكتب مصدر القائمة أولاً: يُحفظ مع كل شركة ولا يتغير لاحقاً.", "Enter the source first."))
+    st.markdown(_L(lang, "##### مخرجات القائمة", "##### Outputs of the list"))
+    n = int((S.get(dfs, S.TARGETS)["Country"] == country).sum())
+    o = st.columns(2)
+    with o[0]:
+        _offer("in_x", _L(lang, "📊 ملف المتابعة مع الامتثال والفرص", "📊 Workbook with compliance and opportunities"),
+               lambda: SM.list_workbook(dfs, country), f"المتابعة_اليومية_{names.get(country, country)}.xlsx", XLSX, lang, disabled=n == 0)
+    with o[1]:
+        base = st.file_uploader(_L(lang, "عرض البطاقات المعتمد (فيه صفحة عنوانها «بطاقة شركة»)", "The approved cards deck"), type=["pptx"], key="gi_in_base")
+        _offer("in_p", _L(lang, "🗂 بطاقات الشركات", "🗂 Company cards"),
+               lambda: SM.cards_pptx(dfs, country, base.getvalue()), f"بطاقات_شركات_{names.get(country, country)}.pptx", PPTX, lang,
+               disabled=n == 0 or base is None, help_=_L(lang, "العرض يبقى على جهازك ولا يُحفظ في المستودع.", "The deck stays on your computer."))
 
 
 # ── the ten steps ────────────────────────────────────────────────────────────

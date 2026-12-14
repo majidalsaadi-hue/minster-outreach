@@ -32,7 +32,7 @@ FROM_FILE = {v: k for k, v in TO_FILE.items()}
 PRIORITY_FILE = {"عالية": "عالية", "متوسطة": "متوسط", "متوسط": "عادي", "منخفضة": "عادي"}
 SHEET, LISTS_SHEET = "المتابعة اليومية", "قوائم الشركات"
 HEAD = ["#", "الدولة", "الجهة أو الاجتماع", "المهمة", "نوع المتابعة", "الجهة المعنية", "مسؤول التنفيذ", "مسؤول المتابعة", "الأولوية",
-        "الموعد", "الحالة", "تاريخ آخر متابعة", "نتيجة آخر متابعة", "الخطوة التالية", "معرف المهمة", "الاجتماع"]
+        "الموعد", "الحالة", "تاريخ آخر متابعة", "نتيجة آخر متابعة", "الخطوة التالية", "معرف المهمة", "الاجتماع", "الجهة المنفذة"]
 
 
 def _txt(v):
@@ -240,13 +240,15 @@ def workbook_bytes(dfs, today: date = None) -> bytes:
     s = sheet(wb, "ملخص", "ملخص المتابعة اليومية", "يتحدث تلقائياً من صفحتي المتابعة اليومية وقوائم الشركات")
     d = sheet(wb, SHEET, "ملف المتابعة اليومي · المهام المتفق عليها مع الجهات الحكومية والنظراء",
               f"المصدر: النظام ({today:%d/%m/%Y}) · الخانات الصفراء تُحدَّث يومياً: الحالة، وتاريخ آخر متابعة، والنتيجة، والخطوة التالية · لا تغيّر معرف المهمة")
-    head(d, 4, HEAD, [5, 15, 26, 48, 20, 26, 26, 16, 9, 20, 18, 14, 32, 30, 11, 10])
+    head(d, 4, HEAD, [5, 15, 26, 48, 20, 26, 26, 16, 9, 20, 18, 14, 32, 30, 11, 10, 24])
+    from modules.initiative import smart as SM
+    carriers = SM.owner_entities(fr)
     rows = []
     for i, (_, r) in enumerate(fr.iterrows(), 1):
         country = names.get(r["Country"], _txt(r["Country"]))
         vals = [i, country, _txt(r["Entity"]), _txt(r["Task"]), r["Follow Type"], _txt(r["Concerned"]) or _txt(r["Entity"]), _txt(r["Owner"]),
                 _txt(r["Follow Owner"]), PRIORITY_FILE.get(_txt(r["Priority"]), _txt(r["Priority"])), _due_text(r), TO_FILE.get(_txt(r["Status"]), "لم تبدأ"),
-                F._d(r["Last Follow-up"]), _txt(r["Follow Result"]), _txt(r["Next Step"]), r["Task ID"], _txt(r["Engagement ID"])]
+                F._d(r["Last Follow-up"]), _txt(r["Follow Result"]), _txt(r["Next Step"]), r["Task ID"], _txt(r["Engagement ID"]), carriers[i - 1]]
         rows.append((r, country, vals))
         for j, v in enumerate(vals, 1):
             c = d.cell(4 + i, j, v if v != "" else None)
@@ -260,10 +262,12 @@ def workbook_bytes(dfs, today: date = None) -> bytes:
     dv2 = DataValidation(type="list", formula1='"' + ",".join(FOLLOW_TYPES) + '"', allow_blank=True)
     d.add_data_validation(dv); d.add_data_validation(dv2)
     dv.add(f"K5:K{last + 60}"); dv2.add(f"E5:E{last + 60}")
+    dv3 = DataValidation(type="list", formula1=f"'قوائم'!$A$1:$A${len(SM.OWNER_ENTITIES)}", allow_blank=True)
+    d.add_data_validation(dv3); dv3.add(f"Q5:Q{last + 60}")
     d.conditional_formatting.add(f"A5:P{last + 60}", FormulaRule(formula=['$K5="منجزة"'], fill=PatternFill("solid", bgColor="C6EFCE")))
     d.conditional_formatting.add(f"A5:P{last + 60}", FormulaRule(formula=['AND($D5<>"",$K5<>"منجزة",$L5<>"",TODAY()-$L5>3)'], fill=PatternFill("solid", bgColor="FFC7CE")))
     d.freeze_panes = "E5"
-    d.auto_filter.ref = f"A4:P{last}"
+    d.auto_filter.ref = f"A4:Q{last}"
     d.cell(last + 2, 1, "مفتاح الألوان: أخضر = منجزة · أحمر = لم تُتابع منذ أكثر من 3 أيام · أصفر = خانات التحديث اليومي · مهمة جديدة: أضف صفاً واترك معرف المهمة فارغاً").font = Font(name=font, size=9, color="666666")
 
     q = sheet(wb, LISTS_SHEET, "استلام قوائم الشركات والمستثمرين من النظراء", "الحالة وتاريخ الاستلام وعدد الجهات تُحدَّث هنا")
@@ -304,6 +308,10 @@ def workbook_bytes(dfs, today: date = None) -> bytes:
         for j, v in enumerate(["الإجمالي"] + [f"=SUM({col}5:{col}{t_ - 1})" for col in "BCDEFGHI"], 1):
             c = s.cell(t_, j, v)
             c.font, c.border, c.alignment, c.fill = Font(name=font, bold=True), box, al("right" if j == 1 else "center"), PatternFill("solid", start_color="EEF4F1")
+    lists = wb.create_sheet("قوائم")                    # the values of the carrying-entity list
+    for i, v in enumerate(SM.OWNER_ENTITIES, 1):
+        lists.cell(i, 1, v)
+    lists.sheet_state = "hidden"
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
@@ -334,7 +342,8 @@ def ingest(dfs, raw: bytes) -> dict:
         tid = _txt(need(r, "معرف المهمة"))
         fields = {"Follow Type": _txt(need(r, "نوع المتابعة")) or None, "Concerned": S.clean(need(r, "الجهة المعنية")),
                   "Follow Owner": S.clean(need(r, "مسؤول المتابعة")), "Last Follow-up": F._iso(need(r, "تاريخ آخر متابعة")),
-                  "Follow Result": S.clean(need(r, "نتيجة آخر متابعة")), "Next Step": S.clean(need(r, "الخطوة التالية"))}
+                  "Follow Result": S.clean(need(r, "نتيجة آخر متابعة")), "Next Step": S.clean(need(r, "الخطوة التالية")),
+                  "Owner Entity": S.clean(need(r, "الجهة المنفذة"))}
         status = FROM_FILE.get(_txt(need(r, "الحالة")))
         if tid in pos:
             i = pos[tid]

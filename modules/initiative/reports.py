@@ -361,7 +361,8 @@ def master_bytes(dfs: dict) -> bytes:
 SYSTEM_SHEETS = {
     S.COUNTRIES: ("الدول", [("Country", "Country"), ("Country (AR)", "الدولة"), ("Continent", "القارة"), ("Importance", "أهمية المجلس"),
                             ("Business Council", "مجلس الأعمال"), ("Alternative Channel", "قناة بديلة"), ("Phase", "المرحلة"),
-                            ("FDI Stock KSA 2025 (SAR m)", "رصيد الاستثمار 2025 (مليون ريال)"), ("Note", "ملاحظة")]),
+                            ("FDI Stock KSA 2025 (SAR m)", "رصيد الاستثمار 2025 (مليون ريال)"), ("Note", "ملاحظة"),
+                            ("Special File", "ملف خاص")]),
     S.COUNCILS: ("مجالس الأعمال", [("Council ID", "المعرف"), ("Council", "مجلس الأعمال"), ("Country", "Country"),
                                    ("Saudi Chair", "رئيس المجلس (الجانب السعودي)"), ("Chair Contact", "تواصل رئيس المجلس"),
                                    ("Counterpart", "الجهة النظيرة"), ("Counterpart Head", "رئيس الجهة النظيرة"),
@@ -376,7 +377,7 @@ SYSTEM_SHEETS = {
     S.TASKS: ("المهام", [("Task ID", "المعرف"), ("Entity Key", "معرف الجهة"), ("Entity", "الجهة"), ("Country", "Country"),
                          ("Task", "المهمة"), ("Owner", "المسؤول"), ("Priority", "الأولوية"), ("Due Date", "الموعد"),
                          ("Status", "الحالة"), ("Engagement ID", "الاجتماع"), ("Created", "أُنشئت"), ("Done On", "أُنجزت"),
-                         ("Notes", "ملاحظات")]),
+                         ("Notes", "ملاحظات"), ("Owner Entity", "الجهة المنفذة")]),
     S.OPPS: ("الفرص", [("Opportunity ID", "المعرف"), ("Title", "الفرصة"), ("City", "المدينة"), ("Region", "المنطقة"),
                        ("Value (USD m)", "القيمة (مليون دولار)"), ("Opportunity Type", "النوع"), ("Source", "المصدر"),
                        ("Sector", "القطاع"), ("Owner Entity", "الجهة المالكة"), ("Owner Contact", "تواصل المالك"),

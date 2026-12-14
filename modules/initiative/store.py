@@ -36,6 +36,7 @@ COLUMNS = {
         "Country", "Country (AR)", "Continent", "Importance", "Business Council",
         "Alternative Channel", "Phase", "FDI Stock KSA 2025 (SAR m)", "Targets",
         "Primary Targets", "Note",
+        "Special File",            # set for a country handled outside the phases (see smart.py)
     ],
     TARGETS: [
         "Target ID", "Country", "Entity", "Classification", "Priority", "Score",
@@ -87,6 +88,7 @@ COLUMNS = {
         "Task ID", "Entity Key", "Entity", "Country", "Task", "Owner", "Priority", "Due Date", "Status",
         "Engagement ID", "Created", "Done On", "Notes",
         "Follow Type", "Concerned", "Follow Owner", "Last Follow-up", "Follow Result", "Next Step", "Received Count",
+        "Owner Entity",            # the agency, authority or team that carries the task out
     ],
     RELATIONS: [
         "Relation ID", "Financier Key", "Financier", "Company Key", "Company", "Relation", "Notes",
