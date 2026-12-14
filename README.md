@@ -319,3 +319,14 @@ sheets starting with `GI `).
   upload at that moment (the slide whose title starts with «بطاقة شركة»); the deck is not stored in the repository.
 
 Tests: `tests/test_smart.py` (synthetic data only).
+
+## Files library
+
+The home page has a sixth tab, **📚 مكتبة الملفات**. It lists every document kept on this computer under `~/.misa_crm/files`:
+minutes, country decks, company cards, initiative decks and follow-up workbooks, grouped by section and country, with search and download.
+Minutes show the meeting they belong to.
+
+- **Add a package:** upload one `.zip`; its files are placed in their folders (`meetings/minutes`, `countries/<Country>`, `entities`, `initiative`).
+  A file that is already there with the same content is skipped; a changed file is kept beside the old one. Entries that point outside the files folder are refused.
+- **Add single files:** choose the initiative, the minutes folder, the entities folder or a country, then upload.
+- Files stay on this computer. Nothing in the library is written to the repository.

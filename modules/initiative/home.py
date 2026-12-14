@@ -13,6 +13,7 @@ from modules.initiative import minutes as MINUTES
 from modules.initiative import reports as R
 from modules.initiative import decks as K
 from modules.initiative import smart as SM
+from modules.initiative import library as LIB
 from modules.initiative.cards import _save, _L
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -37,9 +38,11 @@ def render(dfs, lang):
     _attention(dfs, lang, today)
     _guide(dfs, lang, today)
     st.markdown("---")
-    a, b, d, e, c = st.tabs([_L(lang, "📝 سجّل اجتماعاً", "📝 Record a meeting"), _L(lang, "✅ متابعة اليوم", "✅ Today's follow-ups"),
+    a, b, d, e, c, g = st.tabs([_L(lang, "📝 سجّل اجتماعاً", "📝 Record a meeting"), _L(lang, "✅ متابعة اليوم", "✅ Today's follow-ups"),
                              _L(lang, "👥 من يعمل ماذا", "👥 Who does what"), _L(lang, "📥 استقبال قائمة شركات", "📥 Take in a company list"),
-                             _L(lang, "📤 المخرجات", "📤 Outputs")])
+                             _L(lang, "📤 المخرجات", "📤 Outputs"), _L(lang, "📚 مكتبة الملفات", "📚 Files library")])
+    with g:
+        LIB.render(dfs, lang)
     with d:
         _who(dfs, lang, today)
     with e:
