@@ -293,7 +293,7 @@ def workbook_bytes(dfs, today: date = None) -> bytes:
     q.add_data_validation(dq); dq.add(f"G4:G{max(4, 3 + n) + 40}")
     q.freeze_panes = "D4"
 
-    head(s, 4, ["الدولة", "المهام", "لم تبدأ", "جارية", "بانتظار الطرف الآخر", "منجزة", "متوقفة", "قوائم مطلوبة", "قوائم مستلمة"], [30] + [16] * 8)
+    head(s, 4, ["الدولة", "المهام"] + list(TO_FILE.values()) + ["قوائم مطلوبة", "قوائم مستلمة"], [30] + [16] * 8)
     D, Q = f"'{SHEET}'!", f"'{LISTS_SHEET}'!"
     groups = list(dict.fromkeys(c for _, c, _ in rows))
     for i, g in enumerate(groups):

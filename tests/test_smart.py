@@ -138,6 +138,8 @@ def test_carrying_entity_travels_in_the_follow_up_file_and_the_master():
     raw = G.workbook_bytes(dfs, TODAY)
     d = pd.read_excel(io.BytesIO(raw), sheet_name=G.SHEET, header=3).set_index("معرف المهمة")
     assert d.at["TK-0001", "الجهة المنفذة"] == "وكالة تطوير الاستثمار" and d.at["TK-0004", "الجهة المنفذة"] == "مكتب معالي الوزير"
+    heads = [c for c in pd.read_excel(io.BytesIO(raw), sheet_name="ملخص", header=3).columns]
+    assert heads[2:7] == list(G.TO_FILE.values())                              # the summary counts sit under their own headings
     G.ingest(dfs, raw)
     assert S.get(dfs, S.TASKS).set_index("Task ID").at["TK-0002", "Owner Entity"] == "الامتثال"
     back = {}
