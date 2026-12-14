@@ -247,6 +247,8 @@ The other pages are grouped into four sections: entities and opportunities, foll
 - **Decks**: the Minister update and the internal deck now end with follow-up and readiness slides. Save the latest approved Minister deck under Settings → Base decks to get that deck unchanged, with those slides added before its closing slide. Base decks stay on this computer.
 - Tests: `python -m pytest tests`.
 
+Each target keeps two separate fields: **source** (where it first came from; it does not change when another party names the same target) and **recommended by** (who recommended meeting it, for example the Federation of Chambers, a ministry sector or an authority). Both are columns in the Master Tracker and the daily file.
+
 Load the Master Target Tracker first, so Arabic country names in the daily workbooks match.
 Status values typed in the daily workbooks update the targets; values typed in the app are
 kept when the Master Target Tracker is loaded again.
@@ -292,3 +294,28 @@ sheets starting with `GI `).
 - **Add entities from any file** (business card, list, company deck, image) on the entity cards tab.
 - Base decks are kept on the user's computer (`~/.misa_crm/files/templates`), never in the repository.
 
+
+
+## Coordination: who does what, today's attention list, conflicts, and list intake
+
+`modules/initiative/smart.py` reads the tables and tells the home page what to show. It holds no data.
+
+- **Who does what.** Every task has a carrying entity (agency, authority, federation, council, counterpart or the
+  initiative team). It is suggested from the owner field and the wording of the task, and a value chosen on the board
+  is saved in `Owner Entity`. The board counts open, late and stale tasks per entity. The field travels in the
+  follow-up file (column «الجهة المنفذة») and in the Master Tracker.
+- **What needs attention today.** A short list at the top of the home page, most pressing first: entities without a
+  compliance opinion, late tasks per carrying entity, tasks due within three days, trips ahead with gaps, decisions
+  waiting, and stale tasks.
+- **Conflicts.** Records that contradict each other: a travel date that differs between the readiness statement and
+  the trips table, a stored target count that differs from the table, the same entity twice, a meeting status with no
+  recorded meeting, top priority on a listed entity, an excluded country that is worked on, and task dates or links
+  that do not hold.
+- **Special files.** A country outside the phases can be marked «ملف خاص» (`Special File` in the countries table).
+  It keeps its targets, tasks and compliance alert, and stays out of the phase indicators.
+- **List intake.** A company list (Excel, CSV or pasted text) becomes targets with their source and recommender, opens
+  the standard tasks once on their carrying entities, and gives two outputs: the daily workbook with a compliance
+  sheet and the opportunity fields the sector fills in, and one card per company. The cards are built on a deck you
+  upload at that moment (the slide whose title starts with «بطاقة شركة»); the deck is not stored in the repository.
+
+Tests: `tests/test_smart.py` (synthetic data only).

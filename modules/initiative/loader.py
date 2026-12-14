@@ -30,6 +30,12 @@ _AR_ALIASES = {
 
 
 # ── detection ────────────────────────────────────────────────────────────────
+
+def _class_en(v):
+    """The daily file shows the investor class in Arabic; the store keeps the English value."""
+    from modules.initiative.reports import CLASS_EN
+    return CLASS_EN.get(v, v)
+
 def detect(sheet_names) -> list:
     """Which initiative workbook kinds the sheet names show (empty list: none)."""
     names = set(sheet_names)
@@ -252,7 +258,7 @@ def _load_daily(dfs: dict, xl) -> dict:
         if not country or not entity:
             continue
         rows.append({
-            "Country": country, "Entity": entity, "Classification": S.clean(r.get("الفئة")),
+            "Country": country, "Entity": entity, "Classification": _class_en(S.clean(r.get("الفئة"))),
             "Priority": pri.get(S.clean(r.get("الأولوية")) or "", S.clean(r.get("الأولوية"))),
             "Contacted": S.clean(r.get("تم التواصل؟")), "Available for Meeting": S.clean(r.get(avail)) if avail else None,
             "Status": S.clean(r.get("الحالة")), "Prior Meeting": S.clean(r.get("اجتماع سابق")),
@@ -267,6 +273,7 @@ def _load_daily(dfs: dict, xl) -> dict:
             "Journey Stage": (lambda v: v if v in S.JOURNEY else None)(S.clean(r.get("مرحلة رحلة المستثمر"))),
             "Residency Status": (lambda v: v if v in S.RESIDENCY else None)(S.clean(r.get("مهتم بالإقامة المميزة؟"))),
             "Challenges": S.clean(r.get("التحدي أو الفرصة")),
+            "Recommended By": S.clean(r.get("موصى به من")),
         })
     # The daily sheet is where the team updates status, so its values win over older ones.
     a, u = _upsert(dfs, S.TARGETS, rows, ["Country", "Entity"], keep_cols=[], id_col="Target ID", id_prefix="TG")
@@ -389,6 +396,7 @@ def _load_master_v2(dfs: dict, xl) -> dict:
             "Saudi Link": g(r, "الشريك السعودي أو نقطة الدخول"), "KSA Presence": g(r, "الحضور في المملكة"),
             "Indicative Ticket": g(r, "حجم الاستثمار التقديري"), "Notes": g(r, "ملاحظات"),
             "Source File": g(r, "الملف المصدر"), "Last Updated": g(r, "آخر تحديث") or S.today(),
+            "Recommended By": g(r, "موصى به من"), "Compliance": g(r, "الامتثال"),
             "Journey Stage": (lambda v: v if v in S.JOURNEY else None)(g(r, "مرحلة رحلة المستثمر")),
             "Challenges": g(r, "التحديات"), "Residency Status": g(r, "الإقامة المميزة"),
         })

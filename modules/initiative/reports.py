@@ -311,7 +311,8 @@ def master_bytes(dfs: dict) -> bytes:
     heads = ["المعرف", "الدولة", "Country", "ضمن القائمة (118)؟", "الجهة", "الدور", "نوع الجهة", "مصدر التصنيف", "القطاع",
              "الأولوية", "مرحلة رحلة المستثمر", "الحالة", "تم التواصل؟", "الفرص المرتبطة", "يوجد تحديات", "التحديات",
              "الإقامة المميزة", "الخطوة القادمة", "موعد الخطوة", "المهام المفتوحة", "مدير العلاقة", "جهة الاتصال", "المنصب",
-             "الجوال", "البريد", "جهات اتصال أخرى", "ملاحظات", "الملف المصدر", "آخر تحديث"]
+             "الجوال", "البريد", "جهات اتصال أخرى", "ملاحظات", "الملف المصدر", "آخر تحديث", "موصى به من",
+             "الفرصة المعروضة", "مصدر الفرصة", "الامتثال"]
     rows = []
     for _, r in S.get(dfs, S.TARGETS).iterrows():
         k = r["Target ID"]
@@ -328,7 +329,8 @@ def master_bytes(dfs: dict) -> bytes:
                      S.clean(r.get("Residency Status")), S.clean(r.get("Next Step")), S.clean(r.get("Next Step Date")),
                      "؛ ".join(open_t), S.clean(r.get("RM")), S.clean(r.get("Contact Name")), S.clean(r.get("Title")),
                      S.clean(r.get("Mobile")), S.clean(r.get("Email")), S.clean(r.get("Other Contacts")), S.clean(r.get("Notes")),
-                     S.clean(r.get("Source File")), S.clean(r.get("Last Updated"))])
+                     S.clean(r.get("Source File")), S.clean(r.get("Last Updated")), S.clean(r.get("Recommended By")),
+                     S.clean(r.get("Opportunity")), S.clean(r.get("Opportunity Source")), S.clean(r.get("Compliance"))])
     E.ensure_ids(dfs)
     for _, r in S.get(dfs, S.STAKEHOLDERS).iterrows():
         rows.append([r["Stakeholder ID"], ar.get(r["Country"]) or r["Country"], r["Country"],
@@ -337,7 +339,7 @@ def master_bytes(dfs: dict) -> bytes:
                      "", "", "", "", "", "", "", "", "", "",
                      "؛ ".join(tk[(tk["Entity Key"] == r["Stakeholder ID"]) & (tk["Status"] != "مكتملة")]["Task"].dropna()),
                      "", S.clean(r.get("Representative")), S.clean(r.get("Title")), S.clean(r.get("Mobile")),
-                     S.clean(r.get("Email")), S.clean(r.get("Liaison Officer")), S.clean(r.get("Note")), "", ""])
+                     S.clean(r.get("Email")), S.clean(r.get("Liaison Officer")), S.clean(r.get("Note")), "", "", "", "", "", ""])
     rows.sort(key=lambda x: ({"ضمن القائمة": 0, "خارج القائمة": 1}.get(x[3], 2), str(x[1]), x[5] != "مستهدف", str(x[4]).lower()))
     wb = Workbook()
     lists = {"ضمن القائمة (118)؟": S.IN_LIST, "نوع الجهة": S.ENTITY_TYPES, "الأولوية": ["أ", "ب", "ج"],
@@ -361,7 +363,8 @@ def master_bytes(dfs: dict) -> bytes:
 SYSTEM_SHEETS = {
     S.COUNTRIES: ("الدول", [("Country", "Country"), ("Country (AR)", "الدولة"), ("Continent", "القارة"), ("Importance", "أهمية المجلس"),
                             ("Business Council", "مجلس الأعمال"), ("Alternative Channel", "قناة بديلة"), ("Phase", "المرحلة"),
-                            ("FDI Stock KSA 2025 (SAR m)", "رصيد الاستثمار 2025 (مليون ريال)"), ("Note", "ملاحظة")]),
+                            ("FDI Stock KSA 2025 (SAR m)", "رصيد الاستثمار 2025 (مليون ريال)"), ("Note", "ملاحظة"),
+                            ("Special File", "ملف خاص")]),
     S.COUNCILS: ("مجالس الأعمال", [("Council ID", "المعرف"), ("Council", "مجلس الأعمال"), ("Country", "Country"),
                                    ("Saudi Chair", "رئيس المجلس (الجانب السعودي)"), ("Chair Contact", "تواصل رئيس المجلس"),
                                    ("Counterpart", "الجهة النظيرة"), ("Counterpart Head", "رئيس الجهة النظيرة"),
@@ -376,7 +379,7 @@ SYSTEM_SHEETS = {
     S.TASKS: ("المهام", [("Task ID", "المعرف"), ("Entity Key", "معرف الجهة"), ("Entity", "الجهة"), ("Country", "Country"),
                          ("Task", "المهمة"), ("Owner", "المسؤول"), ("Priority", "الأولوية"), ("Due Date", "الموعد"),
                          ("Status", "الحالة"), ("Engagement ID", "الاجتماع"), ("Created", "أُنشئت"), ("Done On", "أُنجزت"),
-                         ("Notes", "ملاحظات")]),
+                         ("Notes", "ملاحظات"), ("Owner Entity", "الجهة المنفذة")]),
     S.OPPS: ("الفرص", [("Opportunity ID", "المعرف"), ("Title", "الفرصة"), ("City", "المدينة"), ("Region", "المنطقة"),
                        ("Value (USD m)", "القيمة (مليون دولار)"), ("Opportunity Type", "النوع"), ("Source", "المصدر"),
                        ("Sector", "القطاع"), ("Owner Entity", "الجهة المالكة"), ("Owner Contact", "تواصل المالك"),
@@ -393,11 +396,19 @@ SYSTEM_SHEETS = {
                                       ("Notes", "ملاحظات")]),
 }
 
+RECOMMENDERS = ["القطاع", "الاتحاد", "القطاع والاتحاد", "الاتحاد والجانب النظير", "الجانب النظير",
+                "الاتحاد والقطاع والجانب النظير"]  # who recommended a target; the source stays a separate field
+
+# investor class as shown in the daily file; an unverified class is exported empty so the user picks one
+CLASS_AR = {"Family business": "شركة عائلية", "HNW": "ثري", "Corporate": "شركة", "Fund": "صندوق", "Corporate (verify)": None}
+CLASS_EN = {v: k for k, v in CLASS_AR.items() if v}
+
 DAILY_HEADS = ["#", "الدولة", "الجهة", "الفئة", "تم التواصل؟", "متاح للاجتماع", "الحالة", "اجتماع سابق", "التحدي أو الفرصة",
-               "اعتماد القطاع", "الفرصة المعروضة", "مصدر الفرصة", "مالك الفرصة", "تواصل مالك الفرصة", "مهتم بالفرصة؟",
+               "الفرصة المعروضة", "مصدر الفرصة", "مالك الفرصة", "مهتم بالفرصة؟",
                "مهتم بالإقامة المميزة؟", "نقل المقر الإقليمي؟", "الخطوة القادمة", "موعد الخطوة", "مدير العلاقة",
                "تواصل مدير العلاقة", "جهة الاتصال", "المنصب", "الجوال", "البريد", "القطاع", "آخر تحديث", "ملاحظات",
-               "الأولوية", "العلاقة مع مكتب معالي الوزير", "نوع الجهة", "مرحلة رحلة المستثمر", "المهام المفتوحة"]
+               "الأولوية", "العلاقة مع مكتب معالي الوزير", "نوع الجهة", "مرحلة رحلة المستثمر", "المهام المفتوحة",
+               "المصدر", "موصى به من"]
 
 
 def daily_bytes(dfs: dict, countries: list) -> bytes:
@@ -417,26 +428,28 @@ def daily_bytes(dfs: dict, countries: list) -> bytes:
         k = r["Target ID"]
         mine = lk[lk["Entity Key"] == k]
         st_ = j.get(k, -1)
-        rows.append([n, ar.get(r["Country"], r["Country"]), r["Entity"], S.clean(r.get("Classification")),
+        rows.append([n, ar.get(r["Country"], r["Country"]), r["Entity"], CLASS_AR.get(S.clean(r.get("Classification")), S.clean(r.get("Classification"))),
                      S.clean(r.get("Contacted")), S.clean(r.get("Available for Meeting")), S.clean(r.get("Status")),
-                     S.clean(r.get("Prior Meeting")), S.clean(r.get("Challenges")), None,
+                     S.clean(r.get("Prior Meeting")), S.clean(r.get("Challenges")),
                      "، ".join(mine["Title"].dropna()) or S.clean(r.get("Opportunity")),
                      "، ".join(mine["Source"].dropna().unique()) or S.clean(r.get("Opportunity Source")),
-                     "، ".join(mine["Owner Entity"].dropna().unique()) or S.clean(r.get("Opportunity Owner")), None,
+                     "، ".join(mine["Owner Entity"].dropna().unique()) or S.clean(r.get("Opportunity Owner")),
                      S.clean(r.get("Interested")), S.clean(r.get("Residency Status")), S.clean(r.get("Regional HQ")),
                      S.clean(r.get("Next Step")), S.clean(r.get("Next Step Date")), S.clean(r.get("RM")), None,
                      S.clean(r.get("Contact Name")), S.clean(r.get("Title")), S.clean(r.get("Mobile")), S.clean(r.get("Email")),
                      S.clean(r.get("Sector")), S.clean(r.get("Last Updated")), S.clean(r.get("Notes")),
                      _PRI_AR.get(S.clean(r.get("Priority")) or "", S.clean(r.get("Priority"))), S.clean(r.get("Relationship")),
                      S.clean(r.get("Entity Type")), S.JOURNEY[st_] if st_ >= 0 else "لم يبدأ",
-                     "؛ ".join(tk[(tk["Entity Key"] == k) & (tk["Status"] != "مكتملة")]["Task"].dropna())])
+                     "؛ ".join(tk[(tk["Entity Key"] == k) & (tk["Status"] != "مكتملة")]["Task"].dropna()),
+                     S.clean(r.get("Source File")), S.clean(r.get("Recommended By"))])
     name = "، ".join(ar.get(c, c) for c in countries)
     wb = Workbook()
     _sheet(wb, "المتابعة اليومية", f"المتابعة اليومية · {name}", f"مُصدَّر من النظام في {S.today()} · عدّل ثم ارفعه في النظام",
            DAILY_HEADS, rows, {"الجهة": 28, "الخطوة القادمة": 28, "الفرصة المعروضة": 24, "المهام المفتوحة": 30, "البريد": 24},
            {"الحالة": S.STATUSES, "تم التواصل؟": S.YES_NO, "متاح للاجتماع": S.AVAILABILITY, "مهتم بالفرصة؟": S.INTEREST,
             "مهتم بالإقامة المميزة؟": S.RESIDENCY, "نقل المقر الإقليمي؟": S.INTEREST, "الأولوية": ["أ", "ب", "ج"],
-            "نوع الجهة": S.ENTITY_TYPES, "مرحلة رحلة المستثمر": ["لم يبدأ"] + S.JOURNEY}, first=True)
+            "نوع الجهة": S.ENTITY_TYPES, "مرحلة رحلة المستثمر": ["لم يبدأ"] + S.JOURNEY,
+            "موصى به من": RECOMMENDERS, "الفئة": list(CLASS_EN)}, first=True)
     co = S.get(dfs, S.COUNCILS)
     co = co[co["Country"].isin(countries)]
     _sheet(wb, "مجالس الأعمال", "مجالس الأعمال", name,
