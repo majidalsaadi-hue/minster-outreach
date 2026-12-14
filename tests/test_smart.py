@@ -144,3 +144,16 @@ def test_carrying_entity_travels_in_the_follow_up_file_and_the_master():
     LD.ingest(back, R.master_bytes(dfs))
     tk = S.get(back, S.TASKS).set_index("Task")
     assert tk.at["مراجعة العرض", "Owner Entity"] == "مكتب معالي الوزير"
+
+
+def test_compliance_and_the_offer_survive_the_master_round_trip():
+    dfs = _dfs()
+    SM.intake(dfs, SM.parse_text("Gamma Works. Trucks"), "Outland", "list", "الجانب النظير", special=True, today=TODAY)
+    tg = S.get(dfs, S.TARGETS)
+    tg.loc[tg["Entity"] == "Gamma Works", "Compliance"] = "مجاز بشروط"
+    S.put(dfs, S.TARGETS, tg)
+    back = {}
+    LD.ingest(back, R.master_bytes(dfs))
+    r = S.get(back, S.TARGETS).set_index("Entity").loc["Gamma Works"]
+    assert r["Compliance"] == "مجاز بشروط" and r["Opportunity"] == "Trucks" and r["Opportunity Source"] == "list"
+    assert SM.special_countries(back) == ["Outland"]

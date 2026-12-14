@@ -396,7 +396,7 @@ def _load_master_v2(dfs: dict, xl) -> dict:
             "Saudi Link": g(r, "الشريك السعودي أو نقطة الدخول"), "KSA Presence": g(r, "الحضور في المملكة"),
             "Indicative Ticket": g(r, "حجم الاستثمار التقديري"), "Notes": g(r, "ملاحظات"),
             "Source File": g(r, "الملف المصدر"), "Last Updated": g(r, "آخر تحديث") or S.today(),
-            "Recommended By": g(r, "موصى به من"),
+            "Recommended By": g(r, "موصى به من"), "Compliance": g(r, "الامتثال"),
             "Journey Stage": (lambda v: v if v in S.JOURNEY else None)(g(r, "مرحلة رحلة المستثمر")),
             "Challenges": g(r, "التحديات"), "Residency Status": g(r, "الإقامة المميزة"),
         })

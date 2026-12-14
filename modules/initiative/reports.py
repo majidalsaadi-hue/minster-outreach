@@ -311,7 +311,8 @@ def master_bytes(dfs: dict) -> bytes:
     heads = ["المعرف", "الدولة", "Country", "ضمن القائمة (118)؟", "الجهة", "الدور", "نوع الجهة", "مصدر التصنيف", "القطاع",
              "الأولوية", "مرحلة رحلة المستثمر", "الحالة", "تم التواصل؟", "الفرص المرتبطة", "يوجد تحديات", "التحديات",
              "الإقامة المميزة", "الخطوة القادمة", "موعد الخطوة", "المهام المفتوحة", "مدير العلاقة", "جهة الاتصال", "المنصب",
-             "الجوال", "البريد", "جهات اتصال أخرى", "ملاحظات", "الملف المصدر", "آخر تحديث", "موصى به من"]
+             "الجوال", "البريد", "جهات اتصال أخرى", "ملاحظات", "الملف المصدر", "آخر تحديث", "موصى به من",
+             "الفرصة المعروضة", "مصدر الفرصة", "الامتثال"]
     rows = []
     for _, r in S.get(dfs, S.TARGETS).iterrows():
         k = r["Target ID"]
@@ -328,7 +329,8 @@ def master_bytes(dfs: dict) -> bytes:
                      S.clean(r.get("Residency Status")), S.clean(r.get("Next Step")), S.clean(r.get("Next Step Date")),
                      "؛ ".join(open_t), S.clean(r.get("RM")), S.clean(r.get("Contact Name")), S.clean(r.get("Title")),
                      S.clean(r.get("Mobile")), S.clean(r.get("Email")), S.clean(r.get("Other Contacts")), S.clean(r.get("Notes")),
-                     S.clean(r.get("Source File")), S.clean(r.get("Last Updated")), S.clean(r.get("Recommended By"))])
+                     S.clean(r.get("Source File")), S.clean(r.get("Last Updated")), S.clean(r.get("Recommended By")),
+                     S.clean(r.get("Opportunity")), S.clean(r.get("Opportunity Source")), S.clean(r.get("Compliance"))])
     E.ensure_ids(dfs)
     for _, r in S.get(dfs, S.STAKEHOLDERS).iterrows():
         rows.append([r["Stakeholder ID"], ar.get(r["Country"]) or r["Country"], r["Country"],
@@ -337,7 +339,7 @@ def master_bytes(dfs: dict) -> bytes:
                      "", "", "", "", "", "", "", "", "", "",
                      "؛ ".join(tk[(tk["Entity Key"] == r["Stakeholder ID"]) & (tk["Status"] != "مكتملة")]["Task"].dropna()),
                      "", S.clean(r.get("Representative")), S.clean(r.get("Title")), S.clean(r.get("Mobile")),
-                     S.clean(r.get("Email")), S.clean(r.get("Liaison Officer")), S.clean(r.get("Note")), "", "", ""])
+                     S.clean(r.get("Email")), S.clean(r.get("Liaison Officer")), S.clean(r.get("Note")), "", "", "", "", "", ""])
     rows.sort(key=lambda x: ({"ضمن القائمة": 0, "خارج القائمة": 1}.get(x[3], 2), str(x[1]), x[5] != "مستهدف", str(x[4]).lower()))
     wb = Workbook()
     lists = {"ضمن القائمة (118)؟": S.IN_LIST, "نوع الجهة": S.ENTITY_TYPES, "الأولوية": ["أ", "ب", "ج"],
