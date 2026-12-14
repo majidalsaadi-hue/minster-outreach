@@ -393,8 +393,10 @@ SYSTEM_SHEETS = {
                                       ("Notes", "ملاحظات")]),
 }
 
+RECOMMENDERS = ["الاتحاد", "القطاع", "الاتحاد والقطاع"]  # who recommended a target; the source stays a separate field
+
 DAILY_HEADS = ["#", "الدولة", "الجهة", "الفئة", "تم التواصل؟", "متاح للاجتماع", "الحالة", "اجتماع سابق", "التحدي أو الفرصة",
-               "اعتماد القطاع", "الفرصة المعروضة", "مصدر الفرصة", "مالك الفرصة", "تواصل مالك الفرصة", "مهتم بالفرصة؟",
+               "الفرصة المعروضة", "مصدر الفرصة", "مالك الفرصة", "مهتم بالفرصة؟",
                "مهتم بالإقامة المميزة؟", "نقل المقر الإقليمي؟", "الخطوة القادمة", "موعد الخطوة", "مدير العلاقة",
                "تواصل مدير العلاقة", "جهة الاتصال", "المنصب", "الجوال", "البريد", "القطاع", "آخر تحديث", "ملاحظات",
                "الأولوية", "العلاقة مع مكتب معالي الوزير", "نوع الجهة", "مرحلة رحلة المستثمر", "المهام المفتوحة",
@@ -420,10 +422,10 @@ def daily_bytes(dfs: dict, countries: list) -> bytes:
         st_ = j.get(k, -1)
         rows.append([n, ar.get(r["Country"], r["Country"]), r["Entity"], S.clean(r.get("Classification")),
                      S.clean(r.get("Contacted")), S.clean(r.get("Available for Meeting")), S.clean(r.get("Status")),
-                     S.clean(r.get("Prior Meeting")), S.clean(r.get("Challenges")), None,
+                     S.clean(r.get("Prior Meeting")), S.clean(r.get("Challenges")),
                      "، ".join(mine["Title"].dropna()) or S.clean(r.get("Opportunity")),
                      "، ".join(mine["Source"].dropna().unique()) or S.clean(r.get("Opportunity Source")),
-                     "، ".join(mine["Owner Entity"].dropna().unique()) or S.clean(r.get("Opportunity Owner")), None,
+                     "، ".join(mine["Owner Entity"].dropna().unique()) or S.clean(r.get("Opportunity Owner")),
                      S.clean(r.get("Interested")), S.clean(r.get("Residency Status")), S.clean(r.get("Regional HQ")),
                      S.clean(r.get("Next Step")), S.clean(r.get("Next Step Date")), S.clean(r.get("RM")), None,
                      S.clean(r.get("Contact Name")), S.clean(r.get("Title")), S.clean(r.get("Mobile")), S.clean(r.get("Email")),
@@ -438,7 +440,8 @@ def daily_bytes(dfs: dict, countries: list) -> bytes:
            DAILY_HEADS, rows, {"الجهة": 28, "الخطوة القادمة": 28, "الفرصة المعروضة": 24, "المهام المفتوحة": 30, "البريد": 24},
            {"الحالة": S.STATUSES, "تم التواصل؟": S.YES_NO, "متاح للاجتماع": S.AVAILABILITY, "مهتم بالفرصة؟": S.INTEREST,
             "مهتم بالإقامة المميزة؟": S.RESIDENCY, "نقل المقر الإقليمي؟": S.INTEREST, "الأولوية": ["أ", "ب", "ج"],
-            "نوع الجهة": S.ENTITY_TYPES, "مرحلة رحلة المستثمر": ["لم يبدأ"] + S.JOURNEY}, first=True)
+            "نوع الجهة": S.ENTITY_TYPES, "مرحلة رحلة المستثمر": ["لم يبدأ"] + S.JOURNEY,
+            "موصى به من": RECOMMENDERS}, first=True)
     co = S.get(dfs, S.COUNCILS)
     co = co[co["Country"].isin(countries)]
     _sheet(wb, "مجالس الأعمال", "مجالس الأعمال", name,

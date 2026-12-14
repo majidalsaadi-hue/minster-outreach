@@ -32,6 +32,7 @@ def test_daily_file_shows_and_reads_the_recommender():
     raw = R.daily_bytes(dfs, ["Testland"])
     d = pd.read_excel(io.BytesIO(raw), sheet_name="المتابعة اليومية", header=3)
     assert list(d.columns[-2:]) == ["المصدر", "موصى به من"]
+    assert "اعتماد القطاع" not in d.columns and "تواصل مالك الفرصة" not in d.columns
     assert d.set_index("الجهة").at["Alpha", "موصى به من"] == "Chambers"
     # a daily file without the column leaves the stored value alone
     LD.ingest(dfs, raw)
