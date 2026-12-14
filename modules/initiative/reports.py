@@ -395,6 +395,10 @@ SYSTEM_SHEETS = {
 
 RECOMMENDERS = ["الاتحاد", "القطاع", "الاتحاد والقطاع"]  # who recommended a target; the source stays a separate field
 
+# investor class as shown in the daily file; an unverified class is exported empty so the user picks one
+CLASS_AR = {"Family business": "شركة عائلية", "HNW": "ثري", "Corporate": "شركة", "Fund": "صندوق", "Corporate (verify)": None}
+CLASS_EN = {v: k for k, v in CLASS_AR.items() if v}
+
 DAILY_HEADS = ["#", "الدولة", "الجهة", "الفئة", "تم التواصل؟", "متاح للاجتماع", "الحالة", "اجتماع سابق", "التحدي أو الفرصة",
                "الفرصة المعروضة", "مصدر الفرصة", "مالك الفرصة", "مهتم بالفرصة؟",
                "مهتم بالإقامة المميزة؟", "نقل المقر الإقليمي؟", "الخطوة القادمة", "موعد الخطوة", "مدير العلاقة",
@@ -420,7 +424,7 @@ def daily_bytes(dfs: dict, countries: list) -> bytes:
         k = r["Target ID"]
         mine = lk[lk["Entity Key"] == k]
         st_ = j.get(k, -1)
-        rows.append([n, ar.get(r["Country"], r["Country"]), r["Entity"], S.clean(r.get("Classification")),
+        rows.append([n, ar.get(r["Country"], r["Country"]), r["Entity"], CLASS_AR.get(S.clean(r.get("Classification")), S.clean(r.get("Classification"))),
                      S.clean(r.get("Contacted")), S.clean(r.get("Available for Meeting")), S.clean(r.get("Status")),
                      S.clean(r.get("Prior Meeting")), S.clean(r.get("Challenges")),
                      "، ".join(mine["Title"].dropna()) or S.clean(r.get("Opportunity")),
@@ -441,7 +445,7 @@ def daily_bytes(dfs: dict, countries: list) -> bytes:
            {"الحالة": S.STATUSES, "تم التواصل؟": S.YES_NO, "متاح للاجتماع": S.AVAILABILITY, "مهتم بالفرصة؟": S.INTEREST,
             "مهتم بالإقامة المميزة؟": S.RESIDENCY, "نقل المقر الإقليمي؟": S.INTEREST, "الأولوية": ["أ", "ب", "ج"],
             "نوع الجهة": S.ENTITY_TYPES, "مرحلة رحلة المستثمر": ["لم يبدأ"] + S.JOURNEY,
-            "موصى به من": RECOMMENDERS}, first=True)
+            "موصى به من": RECOMMENDERS, "الفئة": list(CLASS_EN)}, first=True)
     co = S.get(dfs, S.COUNCILS)
     co = co[co["Country"].isin(countries)]
     _sheet(wb, "مجالس الأعمال", "مجالس الأعمال", name,

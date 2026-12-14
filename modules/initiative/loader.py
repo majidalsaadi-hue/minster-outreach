@@ -30,6 +30,12 @@ _AR_ALIASES = {
 
 
 # ── detection ────────────────────────────────────────────────────────────────
+
+def _class_en(v):
+    """The daily file shows the investor class in Arabic; the store keeps the English value."""
+    from modules.initiative.reports import CLASS_EN
+    return CLASS_EN.get(v, v)
+
 def detect(sheet_names) -> list:
     """Which initiative workbook kinds the sheet names show (empty list: none)."""
     names = set(sheet_names)
@@ -252,7 +258,7 @@ def _load_daily(dfs: dict, xl) -> dict:
         if not country or not entity:
             continue
         rows.append({
-            "Country": country, "Entity": entity, "Classification": S.clean(r.get("الفئة")),
+            "Country": country, "Entity": entity, "Classification": _class_en(S.clean(r.get("الفئة"))),
             "Priority": pri.get(S.clean(r.get("الأولوية")) or "", S.clean(r.get("الأولوية"))),
             "Contacted": S.clean(r.get("تم التواصل؟")), "Available for Meeting": S.clean(r.get(avail)) if avail else None,
             "Status": S.clean(r.get("الحالة")), "Prior Meeting": S.clean(r.get("اجتماع سابق")),
