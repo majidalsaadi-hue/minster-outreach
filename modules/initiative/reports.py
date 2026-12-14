@@ -393,7 +393,8 @@ SYSTEM_SHEETS = {
                                       ("Notes", "ملاحظات")]),
 }
 
-RECOMMENDERS = ["الاتحاد", "القطاع", "الاتحاد والقطاع"]  # who recommended a target; the source stays a separate field
+RECOMMENDERS = ["القطاع", "الاتحاد", "القطاع والاتحاد", "الاتحاد والجانب النظير", "الجانب النظير",
+                "الاتحاد والقطاع والجانب النظير"]  # who recommended a target; the source stays a separate field
 
 # investor class as shown in the daily file; an unverified class is exported empty so the user picks one
 CLASS_AR = {"Family business": "شركة عائلية", "HNW": "ثري", "Corporate": "شركة", "Fund": "صندوق", "Corporate (verify)": None}
