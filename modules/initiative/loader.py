@@ -249,6 +249,8 @@ def _load_daily(dfs: dict, xl) -> dict:
     out = {}
     cmap = _country_map(dfs)
     d = _table(xl, "المتابعة اليومية" if "المتابعة اليومية" in xl.sheet_names else "متابعة الشركات", "الجهة")
+    if "القائمة النهائية" in xl.sheet_names:   # the recommended targets live in their own sheet, same columns
+        d = pd.concat([_table(xl, "القائمة النهائية", "الجهة"), d], ignore_index=True)
     avail = _col(d, "متاح للاجتماع")
     pri = {"أ": "A", "ب": "B", "ج": "C"}
     rows = []

@@ -330,3 +330,13 @@ Minutes show the meeting they belong to.
   A file that is already there with the same content is skipped; a changed file is kept beside the old one. Entries that point outside the files folder are refused.
 - **Add single files:** choose the initiative, the minutes folder, the entities folder or a country, then upload.
 - Files stay on this computer. Nothing in the library is written to the repository.
+
+## The final list in the daily file
+
+The daily companies file now has two company sheets with the same columns:
+
+- **القائمة النهائية**: every target that has a value in «موصى به من». This is the working list for the next stage:
+  link the opportunity and name the relationship manager here.
+- **المتابعة اليومية**: all other targets.
+
+Both sheets are read on upload, so an edit in either one reaches the system. A file without the final sheet still loads as before.
