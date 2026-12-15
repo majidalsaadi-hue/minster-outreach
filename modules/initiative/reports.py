@@ -411,6 +411,9 @@ DAILY_HEADS = ["#", "الدولة", "الجهة", "الفئة", "تم التوا
                "المصدر", "موصى به من"]
 
 
+FINAL_SHEET = "القائمة النهائية"   # targets someone recommended: the list the team works on (opportunities, relationship owner)
+
+
 def daily_bytes(dfs: dict, countries: list) -> bytes:
     """The daily tracker for one or more countries, in the approved layout (re-uploadable)."""
     from modules.initiative import entities as E
@@ -444,12 +447,23 @@ def daily_bytes(dfs: dict, countries: list) -> bytes:
                      S.clean(r.get("Source File")), S.clean(r.get("Recommended By"))])
     name = "، ".join(ar.get(c, c) for c in countries)
     wb = Workbook()
+    widths = {"الجهة": 28, "الخطوة القادمة": 28, "الفرصة المعروضة": 24, "المهام المفتوحة": 30, "البريد": 24}
+    lists = {"الحالة": S.STATUSES, "تم التواصل؟": S.YES_NO, "متاح للاجتماع": S.AVAILABILITY, "مهتم بالفرصة؟": S.INTEREST,
+             "مهتم بالإقامة المميزة؟": S.RESIDENCY, "نقل المقر الإقليمي؟": S.INTEREST, "الأولوية": ["أ", "ب", "ج"],
+             "نوع الجهة": S.ENTITY_TYPES, "مرحلة رحلة المستثمر": ["لم يبدأ"] + S.JOURNEY,
+             "موصى به من": RECOMMENDERS, "الفئة": list(CLASS_EN)}
+    # Recommended targets get their own sheet: the final list to link opportunities and name relationship owners.
+    final = [r for r in rows if r[-1]]
+    rest = [r for r in rows if not r[-1]]
+    for part in (final, rest):
+        for n, r in enumerate(part, 1):
+            r[0] = n
     _sheet(wb, "المتابعة اليومية", f"المتابعة اليومية · {name}", f"مُصدَّر من النظام في {S.today()} · عدّل ثم ارفعه في النظام",
-           DAILY_HEADS, rows, {"الجهة": 28, "الخطوة القادمة": 28, "الفرصة المعروضة": 24, "المهام المفتوحة": 30, "البريد": 24},
-           {"الحالة": S.STATUSES, "تم التواصل؟": S.YES_NO, "متاح للاجتماع": S.AVAILABILITY, "مهتم بالفرصة؟": S.INTEREST,
-            "مهتم بالإقامة المميزة؟": S.RESIDENCY, "نقل المقر الإقليمي؟": S.INTEREST, "الأولوية": ["أ", "ب", "ج"],
-            "نوع الجهة": S.ENTITY_TYPES, "مرحلة رحلة المستثمر": ["لم يبدأ"] + S.JOURNEY,
-            "موصى به من": RECOMMENDERS, "الفئة": list(CLASS_EN)}, first=True)
+           DAILY_HEADS, rest, widths, lists, first=True)
+    if final:
+        _sheet(wb, FINAL_SHEET, f"القائمة النهائية · {name}",
+               "المستهدفون الموصى بهم: اربط الفرصة وسمِّ مدير العلاقة هنا · يُقرأ هذا القسم مع «المتابعة اليومية» عند الرفع",
+               DAILY_HEADS, final, widths, lists)
     co = S.get(dfs, S.COUNCILS)
     co = co[co["Country"].isin(countries)]
     _sheet(wb, "مجالس الأعمال", "مجالس الأعمال", name,

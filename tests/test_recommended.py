@@ -30,7 +30,7 @@ def test_master_keeps_source_and_recommender():
 def test_daily_file_shows_and_reads_the_recommender():
     dfs = _dfs()
     raw = R.daily_bytes(dfs, ["Testland"])
-    d = pd.read_excel(io.BytesIO(raw), sheet_name="المتابعة اليومية", header=3)
+    d = pd.read_excel(io.BytesIO(raw), sheet_name=R.FINAL_SHEET, header=3)   # Alpha is recommended, so it sits in the final list
     assert list(d.columns[-2:]) == ["المصدر", "موصى به من"]
     assert "اعتماد القطاع" not in d.columns and "تواصل مالك الفرصة" not in d.columns
     assert d.set_index("الجهة").at["Alpha", "موصى به من"] == "Chambers"
@@ -45,7 +45,36 @@ def test_daily_file_class_is_arabic_and_reads_back_in_english():
     tg.loc[tg["Entity"] == "Alpha", "Classification"] = "Family business"
     S.put(dfs, S.TARGETS, tg)
     raw = R.daily_bytes(dfs, ["Testland"])
-    d = pd.read_excel(io.BytesIO(raw), sheet_name="المتابعة اليومية", header=3)
+    d = pd.read_excel(io.BytesIO(raw), sheet_name=R.FINAL_SHEET, header=3)
     assert d.set_index("الجهة").at["Alpha", "الفئة"] == "شركة عائلية"
     LD.ingest(dfs, raw)
     assert S.get(dfs, S.TARGETS).set_index("Entity").at["Alpha", "Classification"] == "Family business"
+
+
+def test_recommended_targets_get_their_own_sheet_and_are_read_back():
+    dfs = _dfs()
+    raw = R.daily_bytes(dfs, ["Testland"])
+    xl = pd.ExcelFile(io.BytesIO(raw))
+    final = pd.read_excel(xl, R.FINAL_SHEET, header=3)
+    rest = pd.read_excel(xl, "المتابعة اليومية", header=3)
+    assert list(final["الجهة"]) == ["Alpha"] and list(rest["الجهة"]) == ["Beta"]
+    assert list(final["#"]) == [1] and list(rest["#"]) == [1]
+    # an edit made in the final list reaches the store on upload
+    from openpyxl import load_workbook
+    wb = load_workbook(io.BytesIO(raw))
+    ws = wb[R.FINAL_SHEET]
+    col = [c.value for c in ws[4]].index("مدير العلاقة") + 1
+    ws.cell(5, col, "Sara")
+    buf = io.BytesIO()
+    wb.save(buf)
+    LD.ingest(dfs, buf.getvalue())
+    tg = S.get(dfs, S.TARGETS).set_index("Entity")
+    assert tg.at["Alpha", "RM"] == "Sara" and len(tg) == 2
+
+
+def test_no_final_sheet_when_nothing_is_recommended():
+    dfs = _dfs()
+    tg = S.get(dfs, S.TARGETS)
+    tg["Recommended By"] = None
+    S.put(dfs, S.TARGETS, tg)
+    assert R.FINAL_SHEET not in pd.ExcelFile(io.BytesIO(R.daily_bytes(dfs, ["Testland"]))).sheet_names
