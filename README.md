@@ -333,10 +333,14 @@ Minutes show the meeting they belong to.
 
 ## The final list in the daily file
 
-The daily companies file now has two company sheets with the same columns:
+The daily companies file now has three company sheets with the same columns:
 
-- **القائمة النهائية**: every target that has a value in «موصى به من». This is the working list for the next stage:
+- **القائمة النهائية**: every target that has a value in «موصى به من» and is not already in the Kingdom. This is the working list for the next stage:
   link the opportunity and name the relationship manager here.
 - **المتابعة اليومية**: all other targets.
 
-Both sheets are read on upload, so an edit in either one reaches the system. A file without the final sheet still loads as before.
+- **قائمة في المملكة**: companies that already have a presence in the Kingdom («لديها مقر بالسعودية؟» = نعم).
+  They stay out of the final list, because no outreach is needed.
+
+All sections are read on upload, so an edit in any of them reaches the system. A file without them still loads as before.
+The Master Tracker carries the same fact in «الحضور في المملكة».
