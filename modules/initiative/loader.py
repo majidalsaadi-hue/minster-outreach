@@ -249,8 +249,18 @@ def _load_daily(dfs: dict, xl) -> dict:
     out = {}
     cmap = _country_map(dfs)
     d = _table(xl, "المتابعة اليومية" if "المتابعة اليومية" in xl.sheet_names else "متابعة الشركات", "الجهة")
-    if "القائمة النهائية" in xl.sheet_names:   # the recommended targets live in their own sheet, same columns
-        d = pd.concat([_table(xl, "القائمة النهائية", "الجهة"), d], ignore_index=True)
+    for extra in ("القائمة النهائية", "قائمة في المملكة"):   # sections of the same file, same columns
+        if extra in xl.sheet_names:
+            d = pd.concat([_table(xl, extra, "الجهة"), d], ignore_index=True)
+    tg0 = S.get(dfs, S.TARGETS)
+    presence = {(S.norm(r["Country"]), S.norm(r["Entity"])): S.clean(r.get("KSA Presence")) for _, r in tg0.iterrows()}
+
+    def _ksa(country, entity, answer):
+        """«لديها مقر بالسعودية؟»: نعم keeps the stored detail (or sets نعم), لا clears it, blank changes nothing."""
+        if answer == "نعم":
+            cur = presence.get((S.norm(country), S.norm(entity)))
+            return cur if cur and cur != "لا" else "نعم"
+        return "" if answer == "لا" else None
     avail = _col(d, "متاح للاجتماع")
     pri = {"أ": "A", "ب": "B", "ج": "C"}
     rows = []
@@ -276,6 +286,7 @@ def _load_daily(dfs: dict, xl) -> dict:
             "Residency Status": (lambda v: v if v in S.RESIDENCY else None)(S.clean(r.get("مهتم بالإقامة المميزة؟"))),
             "Challenges": S.clean(r.get("التحدي أو الفرصة")),
             "Recommended By": S.clean(r.get("موصى به من")),
+            "KSA Presence": _ksa(country, entity, S.clean(r.get("لديها مقر بالسعودية؟"))),
         })
     # The daily sheet is where the team updates status, so its values win over older ones.
     a, u = _upsert(dfs, S.TARGETS, rows, ["Country", "Entity"], keep_cols=[], id_col="Target ID", id_prefix="TG")

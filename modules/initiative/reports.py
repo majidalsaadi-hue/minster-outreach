@@ -312,7 +312,7 @@ def master_bytes(dfs: dict) -> bytes:
              "الأولوية", "مرحلة رحلة المستثمر", "الحالة", "تم التواصل؟", "الفرص المرتبطة", "يوجد تحديات", "التحديات",
              "الإقامة المميزة", "الخطوة القادمة", "موعد الخطوة", "المهام المفتوحة", "مدير العلاقة", "جهة الاتصال", "المنصب",
              "الجوال", "البريد", "جهات اتصال أخرى", "ملاحظات", "الملف المصدر", "آخر تحديث", "موصى به من",
-             "الفرصة المعروضة", "مصدر الفرصة", "الامتثال"]
+             "الفرصة المعروضة", "مصدر الفرصة", "الامتثال", "الحضور في المملكة"]
     rows = []
     for _, r in S.get(dfs, S.TARGETS).iterrows():
         k = r["Target ID"]
@@ -330,7 +330,8 @@ def master_bytes(dfs: dict) -> bytes:
                      "؛ ".join(open_t), S.clean(r.get("RM")), S.clean(r.get("Contact Name")), S.clean(r.get("Title")),
                      S.clean(r.get("Mobile")), S.clean(r.get("Email")), S.clean(r.get("Other Contacts")), S.clean(r.get("Notes")),
                      S.clean(r.get("Source File")), S.clean(r.get("Last Updated")), S.clean(r.get("Recommended By")),
-                     S.clean(r.get("Opportunity")), S.clean(r.get("Opportunity Source")), S.clean(r.get("Compliance"))])
+                     S.clean(r.get("Opportunity")), S.clean(r.get("Opportunity Source")), S.clean(r.get("Compliance")),
+                     S.clean(r.get("KSA Presence"))])
     E.ensure_ids(dfs)
     for _, r in S.get(dfs, S.STAKEHOLDERS).iterrows():
         rows.append([r["Stakeholder ID"], ar.get(r["Country"]) or r["Country"], r["Country"],
@@ -408,10 +409,17 @@ DAILY_HEADS = ["#", "الدولة", "الجهة", "الفئة", "تم التوا
                "مهتم بالإقامة المميزة؟", "نقل المقر الإقليمي؟", "الخطوة القادمة", "موعد الخطوة", "مدير العلاقة",
                "تواصل مدير العلاقة", "جهة الاتصال", "المنصب", "الجوال", "البريد", "القطاع", "آخر تحديث", "ملاحظات",
                "الأولوية", "العلاقة مع مكتب معالي الوزير", "نوع الجهة", "مرحلة رحلة المستثمر", "المهام المفتوحة",
-               "المصدر", "موصى به من"]
+               "المصدر", "موصى به من", "لديها مقر بالسعودية؟"]
 
 
 FINAL_SHEET = "القائمة النهائية"   # targets someone recommended: the list the team works on (opportunities, relationship owner)
+KSA_SHEET = "قائمة في المملكة"      # companies that already have a presence in the Kingdom: kept apart, no outreach
+
+
+def in_ksa(value) -> bool:
+    """True when the stored «KSA Presence» says the company is already in the Kingdom."""
+    v = S.clean(value)
+    return bool(v) and str(v).strip() not in ("لا", "No", "no", "-")
 
 
 def daily_bytes(dfs: dict, countries: list) -> bytes:
@@ -444,18 +452,21 @@ def daily_bytes(dfs: dict, countries: list) -> bytes:
                      _PRI_AR.get(S.clean(r.get("Priority")) or "", S.clean(r.get("Priority"))), S.clean(r.get("Relationship")),
                      S.clean(r.get("Entity Type")), S.JOURNEY[st_] if st_ >= 0 else "لم يبدأ",
                      "؛ ".join(tk[(tk["Entity Key"] == k) & (tk["Status"] != "مكتملة")]["Task"].dropna()),
-                     S.clean(r.get("Source File")), S.clean(r.get("Recommended By"))])
+                     S.clean(r.get("Source File")), S.clean(r.get("Recommended By")),
+                     "نعم" if in_ksa(r.get("KSA Presence")) else None])
     name = "، ".join(ar.get(c, c) for c in countries)
     wb = Workbook()
     widths = {"الجهة": 28, "الخطوة القادمة": 28, "الفرصة المعروضة": 24, "المهام المفتوحة": 30, "البريد": 24}
     lists = {"الحالة": S.STATUSES, "تم التواصل؟": S.YES_NO, "متاح للاجتماع": S.AVAILABILITY, "مهتم بالفرصة؟": S.INTEREST,
              "مهتم بالإقامة المميزة؟": S.RESIDENCY, "نقل المقر الإقليمي؟": S.INTEREST, "الأولوية": ["أ", "ب", "ج"],
              "نوع الجهة": S.ENTITY_TYPES, "مرحلة رحلة المستثمر": ["لم يبدأ"] + S.JOURNEY,
-             "موصى به من": RECOMMENDERS, "الفئة": list(CLASS_EN)}
-    # Recommended targets get their own sheet: the final list to link opportunities and name relationship owners.
-    final = [r for r in rows if r[-1]]
-    rest = [r for r in rows if not r[-1]]
-    for part in (final, rest):
+             "موصى به من": RECOMMENDERS, "الفئة": list(CLASS_EN), "لديها مقر بالسعودية؟": S.YES_NO}
+    # Three sections, same columns. Companies already in the Kingdom are kept apart: no outreach is needed.
+    # Recommended targets (and not already in the Kingdom) form the final list: link opportunities, name relationship owners.
+    here = [r for r in rows if r[-1] == "نعم"]
+    final = [r for r in rows if r[-1] != "نعم" and r[-2]]
+    rest = [r for r in rows if r[-1] != "نعم" and not r[-2]]
+    for part in (final, rest, here):
         for n, r in enumerate(part, 1):
             r[0] = n
     _sheet(wb, "المتابعة اليومية", f"المتابعة اليومية · {name}", f"مُصدَّر من النظام في {S.today()} · عدّل ثم ارفعه في النظام",
@@ -464,6 +475,10 @@ def daily_bytes(dfs: dict, countries: list) -> bytes:
         _sheet(wb, FINAL_SHEET, f"القائمة النهائية · {name}",
                "المستهدفون الموصى بهم: اربط الفرصة وسمِّ مدير العلاقة هنا · يُقرأ هذا القسم مع «المتابعة اليومية» عند الرفع",
                DAILY_HEADS, final, widths, lists)
+    if here:
+        _sheet(wb, KSA_SHEET, f"شركات قائمة في المملكة · {name}",
+               "لديها مقر أو سجل استثماري في المملكة: خارج القائمة النهائية ولا يلزم التواصل معها",
+               DAILY_HEADS, here, widths, lists)
     co = S.get(dfs, S.COUNCILS)
     co = co[co["Country"].isin(countries)]
     _sheet(wb, "مجالس الأعمال", "مجالس الأعمال", name,
